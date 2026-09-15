@@ -9,3 +9,5 @@ I found this Youtube channel is great for beginner with illustrations, you got t
 # Blogs and Labs
 
 Great general guide of Kubernetes [learning resource](https://kodekloud.com/blog/kubernetes-tutorial-for-beginners-2025/), and they also have a free [lab](https://kodekloud.com/studio/labs/kubernetes)!
+
+A detailed [learning path](https://www.k8s.guide/resources/learning-paths/).
