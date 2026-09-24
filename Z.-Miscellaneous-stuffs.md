@@ -1,0 +1,1 @@
+Here is the only viewing version of the [architecture dashboard](https://whimsical.com/cia547/kubekuby-FdNqP5i9U6GAwjxE3WtCyR)
