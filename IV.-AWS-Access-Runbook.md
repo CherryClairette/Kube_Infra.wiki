@@ -6,7 +6,7 @@ A super documentation called `KubeQuest - User Guide` can be found on my.epitech
 
 ## 1. Through web UI
 
-1.1 Open this link: https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html in your browser of choice.
+1.1 Open this link: https://d-806767d0f5.awsapps.com/start/ in your browser of choice.
 
 1.2 Then you should be able to our team account, click on it
 
