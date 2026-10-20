@@ -4,3 +4,7 @@ This page presents the different technologies that are used within this project 
 
 # Kubeadm
 
+`kubeadm` is a Kubernetes tool used to create clusters that conform to best practices.
+
+Useful resources about kubeadm:
+- https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/create-cluster-kubeadm/
