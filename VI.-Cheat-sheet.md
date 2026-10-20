@@ -63,6 +63,10 @@ Example of a playbook task:
 
 On AWS, Ansible can provision resources (EC2, VPC, IAM, etc.) through the `amazon.aws` collection, and configure the instances afterwards. For Kubernetes, the `kubernetes.core` collection allows for the management of cluster resources and Helm charts.
 
+## Resources
+
+- Official Ansible documentation: https://docs.ansible.com/projects/ansible/latest/index.html
+
 >[!note]
 > FOOTNOTE <br>
 > \* Idempotence means a task only changes what is not already in the desired state. For example, "ensure nginx is installed" does nothing if nginx is already there, instead of reinstalling it.
