@@ -36,7 +36,13 @@ On AWS (EKS), Cilium can run alongside or replace the VPC CNI, and it is the def
 
 # Ansible
 
+## Infrastructure as Code
+
 Ansible is an open-source automation tool for configuring servers, deploying applications and orchestrating infrastructure. By describing the desired state in YAML files, Ansible applies it to our machines.
+
+It therefore enables the concept of Infrastructure as Code (IaC)
+
+## How it works
 
 Ansible works as follows:
 
@@ -55,7 +61,7 @@ Example of a playbook task:
     state: present
 ```
 
-On AWS, Ansible can provision resources (EC2, VPC, IAM, etc.) through the `amazon.aws` collection, and configure the instances afterwards. For Kubernetes, the `kubernetes.core` collection lets you manage cluster resources and Helm charts.
+On AWS, Ansible can provision resources (EC2, VPC, IAM, etc.) through the `amazon.aws` collection, and configure the instances afterwards. For Kubernetes, the `kubernetes.core` collection allows for the management of cluster resources and Helm charts.
 
 >[!note]
 > FOOTNOTE <br>
