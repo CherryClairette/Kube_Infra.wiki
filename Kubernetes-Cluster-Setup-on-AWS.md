@@ -11,9 +11,7 @@ This checks that the playbook and roles are valid.
 
 (before execution make sure that you are placed in the same repo as the **ansible/site.yml** file on the terminal)👏🥳
 
-* ansible-playbook -i inventory.ini site.yml :
-
-Run playbook
+* `ansible-playbook -i inventory.ini site.yml` : Run playbook
 
 * `ansible-inventory -i inventory.ini --graph` :
 This graphs how Ansible understands your inventory.
