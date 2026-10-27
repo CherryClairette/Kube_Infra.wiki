@@ -26,6 +26,8 @@ What we want to have :
 
 # 3. Roles in Ansible
 
+We separated different responsabilities into different roles.
+
 * `common` role is the basic Linux preparation that every Kubernetes node needs before Kubernetes-specific software is installed.
 * `containerd` role installs and configures **containerd**, the container runtime that actually runs containers.
 * `kubernetes` role installs the Kubernetes tools such as **kubeadm**, **kubelet**, and **kubectl**.
@@ -36,7 +38,7 @@ What we want to have :
 ## The `common` role
 * disables `swap`.
 
-Swap lets Linux move memory from RAM to disk. Kubernetes expects predictable memory management, so with the usual kubeadm setup we disable it to avoid Kubernetes and Linux disagreeing about memory usage.
+Swap lets Linux move memory from RAM to disk. Kubernetes expects predictable memory management, so with the usual `kubeadm` setup we disable it to avoid Kubernetes and Linux disagreeing about memory usage.
 
 * configures the `overlay` kernel module.
 
@@ -62,7 +64,8 @@ Same idea, but for IPv6 traffic.
 
 This tells Linux to reload and apply the settings you placed in `/etc/sysctl.d/k8s.conf`.
 
-**Result : The common role was applied to all three instances: kube-1, kube-2, and kube-3.**
+**Result : The `common` role was applied to all three instances: `kube-1`, `kube-2`, and `kube-3`.**
+
 
 ## The `containerd` Role
 
@@ -76,13 +79,14 @@ Kubernetes needs a `container runtime` to actually run containers.
 
 * Use `systemd` for cgroups
 
-Kubernetes and containerd should use the same cgroup management method, and on your system that should be `systemd`.
+Kubernetes and containerd should use the same cgroup management method, and on the system that should be `systemd`.
 
 * Start `containerd`
 
 containerd will start automatically when the machine boots and restart it now so the new configuration is used.
 
-**Result : : The containerd role was applied to all three instances: kube-1, kube-2, and kube-3.**
+**Result : The `containerd` role was applied to all three instances; `kube-1`, `kube-2`, and `kube-3`.**
+
 
 
 ## The `Kubernetes` Role
