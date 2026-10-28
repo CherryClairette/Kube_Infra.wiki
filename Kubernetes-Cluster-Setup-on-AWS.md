@@ -105,3 +105,7 @@ Runs on every node and makes sure the containers/pods assigned to that node are 
 Gives you the command-line tool to control and inspect Kubernetes.
 
 * Enabled the kubelet service so it starts automatically when the machine boots.
+
+
+## The `Control Plane` Role
+
