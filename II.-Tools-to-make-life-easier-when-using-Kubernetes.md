@@ -1,6 +1,6 @@
 # 1. Cilium
 ## What it is used for?
-Blabla...
+is a CNCF open-source project based on eBPF that provides cloud-native networking, security, and observability for cloud-native environments, such as Kubernetes clusters and other container orchestration platforms. It’s a platform that helps Kubernetes users manage and secure the communication between their containerized applications based on eBPF programs.
 ## Labs
 The official [labs](https://cilium.io/labs/).
 ## Official docs
