@@ -24,6 +24,10 @@ What we want to have :
 
 <img width="388" height="290" alt="image" src="https://github.com/user-attachments/assets/ef20a2cd-3552-403f-817c-ebe528d79819" />
 
+# Modules in Ansible
+
+* ansible.builtin.assert module : 
+
 # 3. Roles in Ansible
 
 We separated different responsabilities into different roles.
