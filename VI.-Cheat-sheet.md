@@ -88,7 +88,7 @@ An **Application** links a Git source (repository, branch, path) to a destinatio
 ## Three ways to use it
 
 | Method | Description |
-|---|---|---|
+|---|---|
 | **Plain manifests** | Argo CD applies the YAML files of a folder as they are. |
 | **Kustomize** | A shared base plus overlays that patch what differs. |
 | **Helm chart** | A packaged application configured with values. |
