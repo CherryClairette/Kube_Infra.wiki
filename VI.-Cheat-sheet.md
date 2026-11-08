@@ -36,8 +36,6 @@ On AWS (EKS), Cilium can run alongside or replace the VPC CNI, and it is the def
 
 # Ansible
 
-## Infrastructure as Code
-
 Ansible is an open-source automation tool for configuring servers, deploying applications and orchestrating infrastructure. By describing the desired state in YAML files, Ansible applies it to our machines.
 
 It therefore enables the concept of Infrastructure as Code (IaC)
@@ -70,3 +68,32 @@ On AWS, Ansible can provision resources (EC2, VPC, IAM, etc.) through the `amazo
 >[!note]
 > FOOTNOTE <br>
 > \* Idempotence means a task only changes what is not already in the desired state. For example, "ensure nginx is installed" does nothing if nginx is already there, instead of reinstalling it.
+
+# Argo-CD
+
+Argo CD is a **GitOps** tool for Kubernetes. It runs inside the cluster, watches a Git repository and keeps the cluster in sync with what is declared there. Git is the single source of truth: to change the cluster, you change Git.
+
+## How it works
+
+1. The **desired state** is stored in Git (YAML, Kustomize or Helm).
+2. Argo CD renders the manifests and **compares** them with the live cluster.
+3. Each application gets a status: `Synced` or `OutOfSync`, and `Healthy`, `Progressing` or `Degraded`.
+4. A **sync** applies the differences, on request or automatically.
+
+An **Application** links a Git source (repository, branch, path) to a destination (cluster, namespace). A root Application can deploy other Applications ("app of apps").
+
+> [!TIP]
+> With automated sync, `selfHeal` reverts manual changes on the cluster, and `prune` deletes resources removed from Git.
+
+## Three ways to use it
+
+| Method | Description |
+|---|---|---|
+| **Plain manifests** | Argo CD applies the YAML files of a folder as they are. |
+| **Kustomize** | A shared base plus overlays that patch what differs. |
+| **Helm chart** | A packaged application configured with values. |
+
+## Resources
+
+- A straightforward video giving an overview of ArgoCD (5min). Pick this if you don't have much time: https://youtu.be/p-kAqxuJNik?si=Wfez_IUEEBvZmp6s
+- A follow along lab to understand 3 different ways of using Argo-CD for GitOps (basic, kustomize, helm charts): https://youtu.be/yj4O0wwkMQI?si=iDv-F3gN4aPwCXfF
