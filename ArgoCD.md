@@ -127,3 +127,47 @@ resource settings without duplicating the base manifests.
 6. Remove the old public key from GitHub and delete the old private key.
 
 If a key is exposed, revoke it on GitHub immediately.
+
+## Test and verify the setup
+
+Argo CD runs on the control plane in the `argocd` namespace.
+
+For the first setup, run the role:
+
+```bash
+ansible-playbook -i ansible/inventory.ini ansible/site.yml \
+  --tags argocd --ask-vault-pass -e @ansible/argocd-vault.yml
+```
+
+If Argo CD is already installed, you can also apply the root application on the control
+plane instead:
+
+```bash
+kubectl --kubeconfig=/etc/kubernetes/admin.conf \
+  apply -f argocd/bootstrap/root-app.yaml
+```
+
+Check the applications:
+
+```bash
+kubectl --kubeconfig=/etc/kubernetes/admin.conf \
+  -n argocd get applications
+```
+
+While the test application exists, change `status` in
+`argocd/components/test/base/configmap.yaml`, commit and push the change to the
+branch in `targetRevision`. Wait a few minutes for Argo CD to synchronize, then
+run:
+
+```bash
+kubectl --kubeconfig=/etc/kubernetes/admin.conf \
+  -n argocd-test-dev get configmap dev-argocd-test \
+  -o jsonpath='{.data.status}{"\n"}'
+```
+
+The output should contain the new value. This confirms that Argo CD detected a
+Git change and updated Kubernetes without re-running Ansible.
+
+> [!note]
+> The `apps/test/` application is temporary and exists only for the initial
+Argo CD synchronization test. 
