@@ -14,7 +14,7 @@ Ansible
               └── Argo CD manages child Applications from Git
 ```
 
-See [VI. Cheat-sheet](https://github.com/CherryClairette/Kube_Infra/wiki/VI.-Cheat-sheet) for more details on what ArgoCD is.
+See [VI. Cheat sheet](https://github.com/CherryClairette/Kube_Infra/wiki/VI.-Cheat-sheet) for more details on what ArgoCD is.
 
 ## Repository structure
 
