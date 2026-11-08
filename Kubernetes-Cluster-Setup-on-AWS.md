@@ -37,6 +37,7 @@ We separated different responsabilities into different roles.
 * `kubernetes` role installs the Kubernetes tools such as **kubeadm**, **kubelet**, and **kubectl**.
 * `control_plane` role runs only on **kube-1** and initializes the Kubernetes control plane, typically with **kubeadm init**
 * `join_workers` role runs on **kube-2** and **kube-3** and makes them join the cluster created by **kube-1**.
+* `argocd` role runs only on **kube-1** if ArgoCD hasn't been installed or configured yet. It installs ArgoCD and sets it up.
 
 
 ## The `common` role
@@ -113,3 +114,11 @@ Gives you the command-line tool to control and inspect Kubernetes.
 
 ## The `Control Plane` Role
 
+## The `argocd` Role
+
+* Installs ArgoCD
+* Registers our private repo with ArgoCD using the provided ssh-key in argocd-vault.yml file 
+* Applies the bootstrap manifest (only if it hasn't been configured yet).
+
+> [!note]
+> This role installs ArgoCD only if it hasn't been installed yet. It also configures it and runs the bootstrap manifest if it hasn't been ran once already.
