@@ -1,6 +1,4 @@
-# Argo CD
-
-## Purpose
+# Purpose
 
 Argo CD continuously reconciles Kubernetes resources from Git. Ansible
 performs the initial installation and bootstrap. Later changes are made by
@@ -16,7 +14,7 @@ Ansible
 
 See [VI. Cheat sheet](https://github.com/CherryClairette/Kube_Infra/wiki/VI.-Cheat-sheet) for more details on what ArgoCD is.
 
-## Repository structure
+# Repository structure
 
 ```text
 argocd/
@@ -50,7 +48,7 @@ belong in `overlays/dev/` or `overlays/prod/`.
 The `apps/test/` directory exists only to validate the Argo CD bootstrap and
 Git synchronization flow. It is not a permanent infrastructure component.
 
-## Bootstrap
+# Bootstrap
 
 The Ansible role:
 
@@ -103,7 +101,7 @@ ansible-playbook \
 > `no_log: true` hides secret values from Ansible output but is not an access
 > control. Protect the Vault password and the machine running Ansible.
 
-## Kustomize environments
+# Kustomize environments
 
 Kustomize combines a shared base with an environment overlay:
 
@@ -117,7 +115,7 @@ Use `dev` and `prod` overlays only when they represent real deployment
 targets. An overlay can change names, labels, images, replicas, URLs, and
 resource settings without duplicating the base manifests.
 
-## Key rotation
+# Key rotation
 
 1. Generate a replacement SSH key using the same steps from [Private repository access](#private-repository-access).
 2. Add its public key to GitHub.
@@ -128,7 +126,7 @@ resource settings without duplicating the base manifests.
 
 If a key is exposed, revoke it on GitHub immediately.
 
-## Test and verify the setup
+# Test and verify the setup
 
 Argo CD runs on the control plane in the `argocd` namespace.
 
