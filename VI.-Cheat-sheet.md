@@ -97,3 +97,105 @@ An **Application** links a Git source (repository, branch, path) to a destinatio
 
 - A straightforward video giving an overview of ArgoCD (5min). Pick this if you don't have much time: https://youtu.be/p-kAqxuJNik?si=Wfez_IUEEBvZmp6s
 - A follow along lab to understand 3 different ways of using Argo-CD for GitOps (basic, kustomize, helm charts): https://youtu.be/yj4O0wwkMQI?si=iDv-F3gN4aPwCXfF
+
+# Traefik, Gateway API and cert-manager
+
+Together, these components expose the applications of the cluster to the outside, securely over HTTPS.
+
+| Component | Role |
+|---|---|
+| **Traefik** | The ingress controller: receives external traffic and forwards it to the right service |
+| **Gateway API** | The Kubernetes standard used to describe how traffic gets in and where it goes |
+| **cert-manager** | Obtains and renews the TLS certificates (from Let's Encrypt) for HTTPS |
+
+## How they work together
+
+```mermaid
+flowchart TB
+    user["Browser<br/>https://app.203-0-113-10.sslip.io"]
+    dns["sslip.io<br/>name resolves to 203.0.113.10"]
+    le["Let's Encrypt"]
+
+    subgraph cluster["Kubernetes cluster"]
+        traefik["Traefik<br/>(Gateway)"]
+        route["HTTPRoute<br/>hostname and path rules"]
+        svc["Service"]
+        pods["Pods"]
+        cm["cert-manager"]
+        secret["Secret<br/>TLS certificate"]
+    end
+
+    user -- "1. resolves the name" --> dns
+    user -- "2. HTTPS request<br/>(public IP of kube-1, NodePort)" --> traefik
+    traefik --> route --> svc --> pods
+    cm -- "requests a certificate" --> le
+    le -. "challenge" .-> traefik
+    cm -- "stores it in" --> secret
+    secret -. "used by" .-> traefik
+```
+
+1. The browser resolves the hostname to the public IP of `kube-1`, and sends an HTTPS request to Traefik.
+2. Traefik applies the Gateway API rules (`Gateway`, `HTTPRoute`) and forwards the request to the right service and pods.
+3. cert-manager gets the certificate that Traefik uses for HTTPS, and keeps it renewed.
+
+## sslip.io domains
+
+sslip.io is a free public DNS service: **any hostname that contains an IP address resolves to that IP**. No DNS record has to be created.
+
+| Hostname | Resolves to |
+|---|---|
+| `app.203.0.113.10.sslip.io` | `203.0.113.10` |
+| `grafana.203-0-113-10.sslip.io` | `203.0.113.10` |
+
+Each tool gets its own subdomain, simply by changing the prefix.
+
+> [!NOTE]
+> Only `kube-1` has a stable public IP, so only its address is used in hostnames. The workers' public IPs change at every restart.
+
+## Traefik
+
+Services in Kubernetes are only reachable from inside the cluster by default. An **ingress controller** is a component, running as pods, that receives traffic from outside and routes it to services according to rules (hostname, path). Kubernetes defines how to describe those rules, but it does not include a controller: you have to install one.
+
+Traefik is an ingress controller (NGINX and Envoy are others). It reads the Gateway API resources and configures itself automatically. In this project, it is exposed with a NodePort on the public IP of `kube-1`.
+
+## Gateway API
+
+Gateway API is the Kubernetes standard to describe **how traffic enters the cluster and where it goes**. It is the successor of the older `Ingress` resource. Its purpose:
+
+- **Separate responsibilities:** the platform team manages the entry point, application teams manage their own routes.
+- **Stay portable:** the same resources work with any compatible controller, without controller-specific annotations.
+- **Route in richer ways:** match on headers, or split traffic between versions for canary releases.
+
+| Resource | Describes |
+|---|---|
+| `GatewayClass` | Which controller handles the traffic (here, Traefik) |
+| `Gateway` | The entry point: ports, protocols and TLS certificate |
+| `HTTPRoute` | The routing rules: which hostname and path go to which service |
+
+Gateway API only **describes** the rules. A controller such as Traefik is what applies them.
+
+> [!NOTE]
+> The Gateway API resources are not built into Kubernetes. Their CRDs must be installed separately, before Traefik can use them.
+
+## cert-manager
+
+cert-manager automates TLS certificates in Kubernetes. It requests a certificate, stores it in a Secret used by the Gateway, and renews it before it expires.
+
+### Let's Encrypt
+
+Let's Encrypt is a free certificate authority whose certificates are trusted by browsers. Its certificates are short-lived (currently 90 days), so renewal has to be automatic, which is what cert-manager provides.
+
+### What is a challenge?
+
+Before issuing a certificate, Let's Encrypt must be sure that you control the domain. It does this with a **challenge**: it asks you to prove control by publishing something only the owner of the domain could publish, then checks it. cert-manager performs this automatically.
+
+| Challenge | How it works | Usable here? |
+|---|---|---|
+| **HTTP-01** | Let's Encrypt requests a URL on port 80 of your domain | Yes |
+| **DNS-01** | cert-manager creates a DNS record through a DNS provider API | No, sslip.io has no API |
+
+> [!IMPORTANT]
+> HTTP-01 requires that the internet can reach your ingress on **port 80**. Check how the public ports map to your Traefik NodePorts, otherwise certificates will never be issued.
+
+> [!TIP]
+> Start with the Let's Encrypt **staging** issuer. It has no strict rate limits, so mistakes cost nothing, but its certificates are not trusted by browsers. Switch to the production issuer once everything works.
