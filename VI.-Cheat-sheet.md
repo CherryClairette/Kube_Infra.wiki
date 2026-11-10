@@ -199,3 +199,8 @@ Before issuing a certificate, Let's Encrypt must be sure that you control the do
 
 > [!TIP]
 > Start with the Let's Encrypt **staging** issuer. It has no strict rate limits, so mistakes cost nothing, but its certificates are not trusted by browsers. Switch to the production issuer once everything works.
+
+## Resources
+- Traefik in 100 seconds: https://youtu.be/6RxygMfEECI?si=4SVz5x-Sc0BJmbLA
+- A follow along lab video to understand Gateway API, very well explained and complete (40min): https://youtu.be/q76XVCTDZCY?si=7yGXQklBdnmhV2Xt
+- A quick and thorough comparison between SAML & OIDC (15min): https://www.youtube.com/watch?v=ApStxeFJfJk
