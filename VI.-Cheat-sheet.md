@@ -154,9 +154,28 @@ Each tool gets its own subdomain, simply by changing the prefix.
 
 ## Traefik
 
-Services in Kubernetes are only reachable from inside the cluster by default. An **ingress controller** is a component, running as pods, that receives traffic from outside and routes it to services according to rules (hostname, path). Kubernetes defines how to describe those rules, but it does not include a controller: you have to install one.
+Services in Kubernetes are only reachable from inside the cluster by default. An **ingress controller** is a component, running as pods, that receives traffic from outside and routes it to services according to rules (hostname, path). So overall, an ingress controller is a reverse-proxy specialized for kubernetes.
 
 Traefik is an ingress controller (NGINX and Envoy are others). It reads the Gateway API resources and configures itself automatically. In this project, it is exposed with a NodePort on the public IP of `kube-1`.
+
+### Middlewares
+
+A **middleware** is a processing step that Traefik applies to a request *before* it reaches the service. Typical uses are redirecting HTTP to HTTPS, rate limiting, adding headers, basic authentication, and delegating authentication to an external service. Middlewares are Traefik resources (a CRD: Custom Resource Definition), attached to an `HTTPRoute` as a filter.
+
+**In our case**, the `forwardAuth` middleware can protect an application with Keycloak:
+
+1. Traefik asks an authentication service whether the request is allowed.
+2. If the user has no valid session, the service redirects them to the identity provider (Keycloak, through dex) to log in.
+3. Once logged in, the request goes through to the application.
+
+This is useful for tools that have no login of their own, such as the Prometheus UI or the web app we will be deploying. Tools with built-in OIDC support (Grafana, Argo CD, Headlamp) can connect to Keycloak directly.
+
+> [!NOTE]
+> The open-source version of Traefik has no built-in OIDC login. `forwardAuth` needs a separate component that speaks OIDC, such as oauth2-proxy.
+
+### Metrics with Prometheus
+
+Traefik can expose metrics in Prometheus format: number of requests, response codes and latency, per route and service. Prometheus collects them automatically (kube-prometheus-stack discovers them through a `ServiceMonitor`), and Grafana can then display them in dashboards and alert on errors or slow responses.
 
 ## Gateway API
 
