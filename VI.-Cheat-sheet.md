@@ -227,7 +227,26 @@ It builds on OAuth 2.0 (which handles *authorisation*) and adds *authentication*
 5. The application trusts the token and grants access, based on the user's groups.
 
 > [!TIP]
-> Groups in the token are what allows access control: for example, only members of an `admins` group get admin rights in Argo CD or Kubernetes (RBAC).
+> Groups in the token are what allows access control: for example, only members of an `admins` group get admin rights in Argo CD or Kubernetes (RBAC: Role Based Access Control).
+
+### Example login flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as User (browser)
+    participant App as Web app (e.g. Grafana)
+    participant KC as Keycloak (identity provider)
+
+    User->>App: Open the page
+    App-->>User: Not logged in, redirect to Keycloak
+    User->>KC: Log in (username and password)
+    KC-->>User: Redirect back to the app with a one-time code
+    User->>App: Send the code
+    App->>KC: Exchange the code for tokens (server to server)
+    KC-->>App: ID token (identity and groups)
+    App-->>User: Token verified, page displayed
+```
 
 ## OIDC vs SAML
 
