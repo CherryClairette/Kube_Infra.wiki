@@ -181,43 +181,36 @@ Traefik can expose metrics in Prometheus format: number of requests, response co
 
 Gateway API is the Kubernetes standard to describe **how traffic enters the cluster and where it goes**. It is the successor of the older `Ingress` resource. Its purpose:
 
-- **Separate responsibilities:** the platform team manages the entry point, application teams manage their own routes.
+- **Separate responsibilities:** the platform team manages the entry point, application teams manage their own routes. 
 - **Stay portable:** the same resources work with any compatible controller, without controller-specific annotations.
 - **Route in richer ways:** match on headers, or split traffic between versions for canary releases.
 
-| Resource | Describes |
-|---|---|
-| `GatewayClass` | Which controller handles the traffic (here, Traefik) |
-| `Gateway` | The entry point: ports, protocols and TLS certificate |
-| `HTTPRoute` | The routing rules: which hostname and path go to which service |
+Gateway API provides resources through **CRDs** (Custom Resource Definitions) to add modularity, see table below.
 
-Gateway API only **describes** the rules. A controller such as Traefik is what applies them.
-
-> [!NOTE]
-> The Gateway API resources are not built into Kubernetes. Their CRDs must be installed separately, before Traefik can use them.
-
-## cert-manager
-
-cert-manager automates TLS certificates in Kubernetes. It requests a certificate, stores it in a Secret used by the Gateway, and renews it before it expires.
-
-### Let's Encrypt
-
-Let's Encrypt is a free certificate authority whose certificates are trusted by browsers. Its certificates are short-lived (currently 90 days), so renewal has to be automatic, which is what cert-manager provides.
-
-### What is a challenge?
-
-Before issuing a certificate, Let's Encrypt must be sure that you control the domain. It does this with a **challenge**: it asks you to prove control by publishing something only the owner of the domain could publish, then checks it. cert-manager performs this automatically.
-
-| Challenge | How it works | Usable here? |
+| Resource | Describes | Managed by |
 |---|---|---|
-| **HTTP-01** | Let's Encrypt requests a URL on port 80 of your domain | Yes |
-| **DNS-01** | cert-manager creates a DNS record through a DNS provider API | No, sslip.io has no API |
+| `GatewayClass` | Which controller handles the traffic (here, Traefik) | Infrastructure provider |
+| `Gateway` | The entry point: ports, protocols and TLS certificate | Cluster operator |
+| `HTTPRoute` | The routing rules: which hostname and path go to which service | Application developer |
 
-> [!IMPORTANT]
-> HTTP-01 requires that the internet can reach your ingress on **port 80**. Check how the public ports map to your Traefik NodePorts, otherwise certificates will never be issued.
+Gateway API only **describes** the rules. A controller such as [Traefik](#traefik) is what applies them.
+
+### Roles and resources
+
+Each role has its own resource, so responsibilities and permissions can be separated. In our project, the same team plays every role, but the separation still applies through namespaces and RBAC.
+
+<img width="500" height="300" alt="Gateway API roles and their resources: https://kubernetes.io/blog/2021/04/22/evolving-kubernetes-networking-with-the-gateway-api/" src="https://github.com/user-attachments/assets/03fc2026-1018-4fa6-86bb-264ceb594187" />
+
+### Certificates and security
+
+Store the TLS certificates (Kubernetes Secrets) in a **dedicated namespace**, separate from the applications. Use **RBAC** to restrict who can read them, since they contain private keys: only the platform team and cert-manager need access. See [Roles and resources](#roles-and-resources).
+
+A Gateway can use a Secret from another namespace only if a `ReferenceGrant` in the Secret's namespace explicitly allows it.
+
+### Debug tips
 
 > [!TIP]
-> Start with the Let's Encrypt **staging** issuer. It has no strict rate limits, so mistakes cost nothing, but its certificates are not trusted by browsers. Switch to the production issuer once everything works.
+> A `404` can come from the Gateway controller or from the service itself, so always check which one answered. Traefik's own response is a plain `404 page not found` and means no route matched (check the hostname, the path, and that the `HTTPRoute` is attached: `kubectl describe httproute <name>`). A `404` in the application's own format means the request did reach the service.
 
 ## Resources
 - Traefik in 100 seconds: https://youtu.be/6RxygMfEECI?si=4SVz5x-Sc0BJmbLA
