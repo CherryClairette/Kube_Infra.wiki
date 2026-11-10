@@ -203,4 +203,38 @@ Before issuing a certificate, Let's Encrypt must be sure that you control the do
 ## Resources
 - Traefik in 100 seconds: https://youtu.be/6RxygMfEECI?si=4SVz5x-Sc0BJmbLA
 - A follow along lab video to understand Gateway API, very well explained and complete (40min): https://youtu.be/q76XVCTDZCY?si=7yGXQklBdnmhV2Xt
+
+# OIDC (OpenID Connect)
+
+OIDC is a standard that lets an application **delegate user login to a central identity provider** instead of managing its own passwords. It enables **single sign-on (SSO)**: one account and one login for all the tools.
+
+It builds on OAuth 2.0 (which handles *authorisation*) and adds *authentication*: a verified proof of who the user is.
+
+## Who is involved
+
+| Role | Description | In this project |
+|---|---|---|
+| **Identity provider (IdP)** | Stores the users and verifies their login | Keycloak, reached through dex |
+| **Client application** | The tool the user wants to access | Grafana, Argo CD, Headlamp, `kubectl` |
+| **User** | The person logging in | Team members |
+
+## How it works
+
+1. The user opens an application (for example Grafana).
+2. The application redirects the user to the identity provider.
+3. The user logs in there.
+4. The provider sends back an **ID token** containing the user's identity (name, email, groups).
+5. The application trusts the token and grants access, based on the user's groups.
+
+> [!TIP]
+> Groups in the token are what allows access control: for example, only members of an `admins` group get admin rights in Argo CD or Kubernetes (RBAC).
+
+## OIDC vs SAML
+
+SAML is an older standard with the same goal, widely used in enterprise environments. It relies on XML, while OIDC uses lightweight JSON tokens (JWT), which makes it simpler and better suited to modern tools and to Kubernetes.
+
+> [!NOTE]
+> We use **OIDC**, which the Kubernetes API server supports natively.
+
+## Resources
 - A quick and thorough comparison between SAML & OIDC (15min): https://www.youtube.com/watch?v=ApStxeFJfJk
