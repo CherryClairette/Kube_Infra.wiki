@@ -43,3 +43,6 @@ For our team, make sure that you're choosing the region as `europe(London) eu-we
 2. Why I failed to start instances?
 
 Well this happens.... Just try later (at night 🤫).
+
+# Useful commands
+- if you forgot what was the profile that you set up, run `aws configure list-profiles`
