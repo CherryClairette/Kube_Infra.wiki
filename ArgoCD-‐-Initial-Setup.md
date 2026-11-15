@@ -172,3 +172,6 @@ Git change and updated Kubernetes without re-running Ansible.
 > [!note]
 > The `apps/test/` application is temporary and exists only for the initial
 Argo CD synchronization test. 
+
+> [!NOTE]
+> **Continue with** [ArgoCD - Applications setup](https://github.com/CherryClairette/Kube_Infra/wiki/ArgoCD-%E2%80%90-Applications-setup), which covers the applications that Argo CD deploys from Git after this setup.
