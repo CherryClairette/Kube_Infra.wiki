@@ -14,6 +14,9 @@ Ansible
 
 See [VI. Cheat sheet](https://github.com/CherryClairette/Kube_Infra/wiki/VI.-Cheat-sheet) for more details on what ArgoCD is.
 
+> [!NOTE]
+> How the nodes, the cluster and Argo CD itself are provisioned is documented separately: [Cluster provisioning with Ansible](https://github.com/CherryClairette/Kube_Infra/wiki/Kubernetes-Cluster-Setup-on-AWS).
+
 # Repository structure
 
 ```text
