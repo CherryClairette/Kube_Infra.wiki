@@ -1,3 +1,7 @@
+[app-setup]: https://github.com/CherryClairette/Kube_Infra/wiki/b.-ArgoCD-%E2%80%90-Applications-setup
+[initial]: https://github.com/CherryClairette/Kube_Infra/wiki/ArgoCD-%E2%80%90-Initial-Setup
+[provisioning]: https://github.com/CherryClairette/Kube_Infra/wiki/Kubernetes-Cluster-Setup-on-AWS
+
 # Cluster context
 
 ## Infrastructure diagram
