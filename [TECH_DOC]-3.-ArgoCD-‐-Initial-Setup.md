@@ -15,7 +15,7 @@ Ansible
 See [VI. Cheat sheet](https://github.com/CherryClairette/Kube_Infra/wiki/VI.-Cheat-sheet) for more details on what ArgoCD is.
 
 > [!NOTE]
-> How the nodes, the cluster and Argo CD itself are provisioned is documented separately: [Cluster provisioning with Ansible](https://github.com/CherryClairette/Kube_Infra/wiki/Kubernetes-Cluster-Setup-on-AWS).
+> How the nodes, the cluster and Argo CD itself are provisioned is documented separately: [Cluster provisioning with Ansible](https://github.com/CherryClairette/Kube_Infra/wiki/%5BTECH_DOC%5D-2.-Kubernetes-Cluster-Setup-on-AWS).
 
 # Repository structure
 
@@ -178,4 +178,4 @@ Git change and updated Kubernetes without re-running Ansible.
 ---
 
 > [!NOTE]
-> **Continue with** [ArgoCD - Applications setup](https://github.com/CherryClairette/Kube_Infra/wiki/ArgoCD-%E2%80%90-Applications-setup), which covers the applications that Argo CD deploys from Git after this setup.
+> **Continue with** [ArgoCD - Applications setup](https://github.com/CherryClairette/Kube_Infra/wiki/%5BTECH_DOC%5D-4.-ArgoCD-%E2%80%90-Applications-setup), which covers the applications that Argo CD deploys from Git after this setup.
