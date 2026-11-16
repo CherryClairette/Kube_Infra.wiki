@@ -11,7 +11,7 @@ This page continues the [ArgoCD - Initial Setup](initial). The README explains h
 1. [What this document covers](#what-this-document-covers)
 2. [Repository layout and applications](#repository-layout-and-applications)
 2. [How traffic reaches the cluster](#how-traffic-reaches-the-cluster)
-3. [Platform steps 1 to 7](#platform-steps-1-to-7)
+3. [Platform Setup](#platform-setup)
 4. [From the test app to the real application (Helm)](#from-the-test-app-to-the-real-application-helm)
 5. [Operations cheat sheet](#operations-cheat-sheet)
 6. [Troubleshooting](#troubleshooting)
@@ -203,3 +203,7 @@ sequenceDiagram
 When curling the control-plane's public IP, we should reach Traefik's default 404 page:
 
 <img width="250" height="100" alt="curl -ik https://13.135.22.141 returning Traefik's 404 page" src="https://github.com/user-attachments/assets/1e5f67f8-1c08-4efd-a1f1-34527fd8441f" />
+
+---
+
+# Platform Setup
