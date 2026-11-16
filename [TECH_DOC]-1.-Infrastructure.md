@@ -1,8 +1,10 @@
 [app-setup]: https://github.com/CherryClairette/Kube_Infra/wiki/b.-ArgoCD-%E2%80%90-Applications-setup
 [initial]: https://github.com/CherryClairette/Kube_Infra/wiki/ArgoCD-%E2%80%90-Initial-Setup
 [provisioning]: https://github.com/CherryClairette/Kube_Infra/wiki/Kubernetes-Cluster-Setup-on-AWS
+[kube-infra]: https://github.com/CherryClairette/Kube_infra
+[kube-app]: https://github.com/CherryClairette/Kube_app
 
-# Cluster context
+# Cluster
 
 ## Infrastructure diagram
 
@@ -131,3 +133,47 @@ Only ports **80 and 443** are open inbound from the Internet.
 | Sealed Secrets | controller `v0.27.3` | Argo CD |
 
 ---
+
+# Repository infrastructure
+
+The project is split across repositories that each have one scope. Everything the cluster runs is described in Git, and the cluster is reconciled from those repositories.
+
+```mermaid
+flowchart LR
+    dev["Developers"] -- "pull request" --> infra["infra-repo<br/>platform and provisioning"]
+    dev -- "pull request" --> app["app-repo<br/>the application"]
+    infra -- "watched by" --> argo["Argo CD<br/>(in the cluster)"]
+    app -- "watched by" --> argo
+    argo -- "applies" --> cluster["Kubernetes cluster"]
+```
+
+## Repositories and branches
+
+The brief requires two repositories, one per scope:
+
+| Repository | Content | 
+|---|---|
+| **infra-repo** ([Kube_Infra](kube-infra)) | Cluster provisioning, platform manifests, documentation | 
+| **app-repo** ([Kube_app](kube-app)) | Helm chart and GitOps config of the application |
+
+Branches: `main` and `dev` are protected, work happens on feature branches (for example `feat/argo-cd`). 
+
+## Why separate repositories
+
+Each scope has its own lifecycle, its own reviewers and its own release rhythm, so they live apart:
+
+| | infra-repo | app-repo |
+|---|---|---|
+| **Concern** | The platform the application runs on | The application itself |
+| **Changes** | Rarely, and with a wide impact on the cluster | Often, with each new version |
+| **Typical content** | Provisioning code, platform components, GitOps manifests, documentation | Source or chart of the application, its configuration per environment |
+| **Reviewed by** | Whoever operates the platform | Whoever develops the application |
+
+A change to one repository must never be required to ship a change to the other, except when the application needs a new platform feature (a new hostname, a new certificate, a new policy).
+
+## Access and secrets
+
+- Each repository is private. The cluster reads it with a **dedicated read-only deploy key**, never with a personal token.
+- **No secret is ever committed in plain text.** Secrets are encrypted before they reach Git, and private keys, tokens and vault passwords stay out of the repositories.
+- Commits are made from each contributor's own account, so every change can be traced to a person.
+- Deleting a leaked secret from Git is not enough: they are **revoked and replaced** immediately.
