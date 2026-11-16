@@ -172,3 +172,34 @@ argocd app diff <app> --core        # empty output means no difference
 ```
 
 ---
+
+# How traffic reaches the cluster
+
+```mermaid
+sequenceDiagram
+    participant U as Browser
+    participant H as haproxy on kube-1 (:80, :443)
+    participant N as NodePort 30080 and 30443
+    participant T as Traefik pod
+    participant S as Service and pods
+
+    U->>H: https://app.13.135.22.141.sslip.io
+    H->>N: TCP passthrough to 10.0.0.179:30443
+    N->>T: kube-proxy forwards to the Traefik pod, on any node
+    T->>T: terminate TLS, match the HTTPRoute
+    T->>S: plain HTTP to the backend Service
+```
+
+| Hop | Detail |
+|---|---|
+| **sslip.io** | Public DNS service: any name containing an IP resolves to that IP. `app.13.135.22.141.sslip.io` resolves to `13.135.22.141`. No DNS record to manage |
+| **haproxy** | Listens on 80 and 443 of `kube-1`, forwards raw TCP (`mode tcp`, so TLS is **not** terminated here) to the Traefik NodePorts |
+| **NodePort** | A Kubernetes `Service` of type `NodePort` opens the same port on **every** node. kube-proxy routes it to the Traefik pod wherever it runs |
+| **Traefik** | Terminates TLS and routes by hostname and path according to the Gateway API objects |
+
+> [!IMPORTANT]
+> The NodePort numbers must be identical in **two** places: `ports.web.nodePort: 30080` and `ports.websecure.nodePort: 30443` in the Traefik values, and the `server` lines of `haproxy.cfg`. If they differ, the site is down with no error in Kubernetes.
+
+When curling the control-plane's public IP, we should reach Traefik's default 404 page:
+
+<img width="250" height="100" alt="curl -ik https://13.135.22.141 returning Traefik's 404 page" src="https://github.com/user-attachments/assets/1e5f67f8-1c08-4efd-a1f1-34527fd8441f" />
