@@ -119,14 +119,23 @@ Waves apply **in ascending order**, and Argo CD waits for the objects of one wav
 ```
 -10  gateway-api:                                 the Gateway API CRDs must exist first
   0  cert-manager-crds:                           cert-manager's CRDs
- 10  traefik, cert-manager and sealed-secrets:    the controllers
- 20  cert-manager-config:                         the issuer needs cert-manager 
-                                                  (and its webhook) running
+ 10  traefik, cert-manager and sealed-secrets:    the controllers*
+ 20  cert-manager-config:                         the issuer* needs cert-manager 
+                                                  (and its webhook*) running
  50  argocd-ui:                                   the UI route needs Traefik, 
                                                   the Gateway and the certificate
 ```
 
 Waves are used at two levels: between applications (the annotation on the `Application`) and inside an application (annotation on each manifest, for example the issuer at wave 20, the certificates and the `Gateway` at 30, the `HTTPRoute`s at 40).
+
+> [!NOTE]
+> **Controllers, webhooks and issuers** *
+>
+> - **Controller:** a program running in the cluster that continuously compares what you *asked for* (a Kubernetes object such as a `Certificate`) with what *exists*, and acts to make them match. cert-manager's controller sees a `Certificate`, requests it from Let's Encrypt, and stores the result in a `Secret`. Traefik and Argo CD work the same way.
+> - **Webhook:** a small service that Kubernetes calls **before** it saves an object, to check it (validating webhook) or to adjust it (mutating webhook). cert-manager's webhook rejects an invalid `Certificate` or `ClusterIssuer` immediately, and fills in default values. If it is not running, creating those objects fails with `failed calling webhook`.
+> - **Issuer** (`Issuer` or `ClusterIssuer`): an object that tells cert-manager **where certificates come from** and how to prove domain ownership. Ours points to Let's Encrypt (staging first) and uses the HTTP-01 challenge. An `Issuer` works in one namespace, a `ClusterIssuer` in the whole cluster.
+>
+> In short: the **issuer** describes the source, the **controller** does the work, and the **webhook** checks the objects on the way in.
 
 ## Patterns and options used
 
