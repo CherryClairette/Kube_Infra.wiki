@@ -134,7 +134,7 @@ Only ports **80 and 443** are open inbound from the Internet.
 
 ---
 
-# Repository infrastructure
+# Repository 
 
 The project is split across repositories that each have one scope. Everything the cluster runs is described in Git, and the cluster is reconciled from those repositories.
 
