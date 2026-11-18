@@ -106,9 +106,10 @@ flowchart TB
 | `cert-manager` | 10 | Helm chart `cert-manager` v1.21.3, inline values | `cert-manager` |
 | `sealed-secrets` | 10 | Kustomize, remote `controller.yaml` v0.27.3 | `kube-system` |
 | `cert-manager-config` | 20 | Kustomize (issuer, certificates, grant) | `cert-manager` (+ `traefik-tls`) |
-| `argocd-test-dev` | none | Kustomize, test app | `argocd-test-dev` |
+| `traefik-gateway` | 30 | Kustomize (the shared `Gateway` and its 4 listeners) | `traefik` |
+| `argocd-test-dev` | 40 | Kustomize, test app | `argocd-test-dev` |
 | `argocd-ui` | 50 | Kustomize (config, routes) | `argocd` |
-| `networking`, `identity`, `observability`, `logging`, `dashboard`, `security`, `registry`, `storage` | none | Placeholder `ConfigMap` | one namespace each |
+| `networking`, `identity`, `observability`, `logging`, `dashboard`, `security`, `registry`, `storage` | none (default 0) | Placeholder `ConfigMap` | one namespace each |
 
 ## Sync waves: the order things are created
 
@@ -118,13 +119,16 @@ Waves apply **in ascending order**, and Argo CD waits for the objects of one wav
 -10  gateway-api:                                 the Gateway API CRDs must exist first
   0  cert-manager-crds:                           cert-manager's CRDs
  10  traefik, cert-manager and sealed-secrets:    the controllers*
- 20  cert-manager-config:                         the issuer* needs cert-manager 
+ 20  cert-manager-config:                         the issuer* needs cert-manager
                                                   (and its webhook*) running
- 50  argocd-ui:                                   the UI route needs Traefik, 
-                                                  the Gateway and the certificate
+ 30  traefik-gateway:                             the Gateway needs Traefik's GatewayClass
+                                                  and the certificates it references
+ 40  argocd-test-dev:                             the test app's routes attach to the Gateway
+ 50  argocd-ui:                                   the UI routes need the Gateway
+                                                  and the certificate
 ```
 
-Waves are used at two levels: between applications (the annotation on the `Application`) and inside an application (annotation on each manifest, for example the issuer at wave 20, the certificates and the `Gateway` at 30, the `HTTPRoute`s at 40).
+Waves are used at two levels: between applications (the annotation on the `Application`, shown above) and inside an application (annotation on each manifest). Inside `cert-manager-config`, the issuer is at wave 20 and the certificates and the `ReferenceGrant` at 30. Inside the test app, the `Deployment` and `Service` are at 20 and the `HTTPRoute`s at 40.
 
 > [!NOTE]
 > **Controllers, webhooks and issuers** *
@@ -260,7 +264,8 @@ kubectl get gatewayclass
 kubectl get gateway -A
 ```
 
-![Gateway API CRDs and the traefik GatewayClass accepted](images/screenshots/03-gatewayclass-crds.png)
+<img width="500" height="60" alt="Gateway API CRDs and the traefik GatewayClass accepted" src="https://github.com/user-attachments/assets/9864d78a-a7f8-499b-812b-db60228c6582" />
+
 
 ## Step 2: Traefik
 
@@ -284,7 +289,7 @@ kubectl -n traefik get pods,svc -o wide
 kubectl -n traefik get svc traefik          # PORT(S) 80:30080/TCP,443:30443/TCP
 ```
 
-![Traefik pod running and the NodePort service](images/screenshots/04-traefik-pods-svc.png)
+<img width="800" height="60" alt="Traefik pod running and the NodePort service" src="https://github.com/user-attachments/assets/9fe04c29-ee7e-41e9-942e-098767102cd5" />
 
 ## Step 3: test application and HTTP route
 
@@ -300,7 +305,7 @@ curl -ik https://app.13.135.22.141.sslip.io      # whoami output once the certif
 curl -i  http://app.13.135.22.141.sslip.io       # 301 to HTTPS
 ```
 
-![whoami response in the browser or curl](images/screenshots/05-whoami-response.png)
+<img width="1000" height="300" alt="whoami response in the browser or curl" src="https://github.com/user-attachments/assets/8beff9b9-3ec0-4c2b-9222-048d9624043a" />
 
 ## Step 4: cert-manager and the Let's Encrypt staging issuer
 
@@ -341,7 +346,7 @@ kubectl get clusterissuer                     # letsencrypt-staging READY=True
 kubectl get certificate,order,challenge -A    # Certificates READY=True, no pending challenge
 ```
 
-![ClusterIssuer ready and certificates issued](images/screenshots/06-clusterissuer-certificates.png)
+<img width="600" height="100" alt="ClusterIssuer ready and certificates issued" src="https://github.com/user-attachments/assets/a59170d9-8f05-4fec-b409-7a455ae2b691" />
 
 ## Step 5: HTTPS (certificates, ReferenceGrant, redirect)
 
@@ -367,7 +372,7 @@ kubectl -n traefik-tls get certificate,secret
 curl -ikL http://app.13.135.22.141.sslip.io      # 301, then the app over HTTPS
 ```
 
-![Browser showing the staging certificate warning and the padlock details](images/screenshots/07-https-staging-certificate.png)
+<img width="700" height="500" alt="Browser showing the staging certificate warning and the padlock details" src="https://github.com/user-attachments/assets/645680de-8e7f-4c8b-a1a5-5009367abe31" />
 
 ## Step 6: Argo CD web UI
 
@@ -389,7 +394,7 @@ At the moment, logging into ArgoCD is only possible through the `admin` user.
 > [!IMPORTANT]
 > We will soon implement **OIDC authentication on every tool, Argo CD included**. The local `admin` account is a temporary bootstrap method, to be replaced by dex and Keycloak (steps aren't described here yet).
 
-![Argo CD UI: application graph of root-app](images/screenshots/08-argocd-ui.png)
+<img width="1200" height="700" alt="Argo CD UI: application graph of root-app" src="https://github.com/user-attachments/assets/fb33adb8-8bc9-460d-b05e-3551b0979e09" />
 
 ## Step 7: Sealed Secrets
 
@@ -430,13 +435,6 @@ A sealed secret is bound to its **name and namespace** by default (strict scope)
 
 > [!NOTE]
 > No `SealedSecret` is committed yet. The first real users will be the registry credentials, the Keycloak and dex client secrets, and the application's database password.
-
-```bash
-kubectl -n kube-system get pods -l name=sealed-secrets-controller
-kubectl get sealedsecrets -A
-```
-
-![sealed-secrets-controller running](images/screenshots/09-sealed-secrets-controller.png)
 
 ---
 
