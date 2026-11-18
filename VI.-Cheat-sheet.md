@@ -93,6 +93,47 @@ An **Application** links a Git source (repository, branch, path) to a destinatio
 | **Kustomize** | A shared base plus overlays that patch what differs. |
 | **Helm chart** | A packaged application configured with values. |
 
+## What is a Helm chart?
+
+A **Helm chart** is a package of Kubernetes manifests written as **templates**, plus a `values.yaml` that fills in the variable parts. One chart can be installed many times with different values (dev, prod), and versioned and shared like software.
+
+```
+my-app/
+├── Chart.yaml          # name, chart version, app version, dependencies (e.g. the database chart)
+├── values.yaml         # defaults: image, replicas, resources, hostnames, ...
+└── templates/
+    ├── deployment.yaml
+    ├── service.yaml
+    ├── httproute.yaml
+    ├── pvc.yaml
+    └── cronjob.yaml
+```
+
+| Command | Use |
+|---|---|
+| `helm lint .` | Check the chart |
+| `helm template . -f values.yaml` | Render the final YAML without installing (what Argo CD does) |
+| `helm dependency update` | Download dependency charts, such as the official database chart |
+
+| | Kustomize | Helm |
+|---|---|---|
+| Approach | Patch plain YAML with overlays | Template YAML with variables |
+| Good for | Environment differences, small changes | Packaging an application with many options |
+| In this project | Platform components (`base` + `overlays`) | The application, as the brief requires |
+
+## Converting `docker-compose` to Kubernetes
+
+| docker-compose | Kubernetes / our platform |
+|---|---|
+| `service` | `Deployment` (+ `Service`) |
+| `ports` | `Service` + `HTTPRoute` on the shared Gateway |
+| `environment` | `ConfigMap` (plain config) and `Secret` as a **`SealedSecret`** (passwords) |
+| `volumes` (database) | `PersistentVolumeClaim` backed by the **shared EFS** |
+| `healthcheck` | `readinessProbe` and `livenessProbe` |
+| `depends_on` | Probes, init containers, or retry logic |
+| `image` / `build` | Image pushed to the **private authenticated registry** (Harbor), pulled with an `imagePullSecret` |
+
+
 ## Resources
 
 - A straightforward video giving an overview of ArgoCD (5min). Pick this if you don't have much time: https://youtu.be/p-kAqxuJNik?si=Wfez_IUEEBvZmp6s
@@ -269,3 +310,22 @@ SAML is an older standard with the same goal, widely used in enterprise environm
 
 ## Resources
 - A quick and thorough comparison between SAML & OIDC (15min): https://www.youtube.com/watch?v=ApStxeFJfJk
+
+---
+
+# Operations cheat sheet
+
+| Goal | Command |
+|---|---|
+| All Argo CD apps | `kubectl -n argocd get applications` |
+| Why is an app not Synced | `kubectl -n argocd get app <app> -o json \| jq -r '.status.resources[] \| select(.status!="Synced") \| "\(.kind)/\(.name) \(.status)"'` |
+| Error message of an app | `kubectl -n argocd get app <app> -o json \| jq '.status.conditions'` |
+| Force a fresh comparison | `kubectl -n argocd annotate app <app> argocd.argoproj.io/refresh=hard --overwrite` |
+| What differs | `argocd app diff <app> --core` |
+| Pods that are not running | `kubectl get pods -A \| grep -vE 'Running\|Completed'` |
+| Where pods run | `kubectl get pods -A -o wide` |
+| Gateway status | `kubectl get gateway,httproute -A` and `kubectl describe gateway <name> -n <ns>` |
+| Certificate pipeline | `kubectl get certificate,order,challenge -A` |
+| NodePorts | `kubectl -n traefik get svc traefik` |
+| haproxy | `systemctl status haproxy`, `sudo haproxy -c -V -f /etc/haproxy/haproxy.cfg` (exit code `0` is valid) |
+| Argo CD admin password | `kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' \| base64 -d` |
