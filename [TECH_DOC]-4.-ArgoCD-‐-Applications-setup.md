@@ -476,14 +476,12 @@ These are the problems we actually met, with the fix.
 
 | # | Item | Why it matters | Fix |
 |---|---|---|---|
-| 1 | **The shared `Gateway` lives in the test app** (`dev-traefik-gateway`) | Argo CD UI, cert-manager solvers and the `ReferenceGrant` depend on it. Removing the test app breaks them. The `prod` overlays also reference the `dev-` Gateway | Move the `Gateway` and redirects to the `networking` component, namespace `traefik` |
-| 2 | **Sealed Secrets key is not backed up or restored** | A rebuild makes all committed `SealedSecret`s undecryptable | Export the key, store it encrypted outside Git, and restore it before the controller starts |
-| 3 | **All Applications track the branch `feat/argo-cd` (`main` when in prod later)** | If the branch is deleted after merging, `root-app` and every app break | Switch `targetRevision` to `main` before the final delivery |
-| 4 | **All Applications use `project: default`** | No restriction on repositories, namespaces or kinds | Create an `infra` `AppProject` |
-| 5 | **The `prod` Traefik values still use a top-level `podLabels`** | Same schema error as in `dev`. The `prod` app would be `Unknown` | Move it under `deployment` |
-| 6 | **Argo CD workloads have no resource limits** (upstream manifest) | The planned admission policy that enforces limits would reject them | Patch them, or exclude the `argocd` namespace from the policy |
-| 7 | **Certificates are from the staging issuer** | Browsers show a warning. The defense needs to demonstrate HTTPS | Switch to the production issuer once the Gateway is final |
-| 8 | **Hostnames and the public IP are hard-coded** in many manifests | A change of IP means editing many files | Use Kustomize `replacements` or a single variable |
-| 9 | Single replica of Traefik, cert-manager, Cilium operator, Argo CD | Acceptable for dev. The brief requires redundancy for the **application** | Application replicas on different nodes ([section 6](#6-from-the-test-app-to-the-real-application-helm)) |
-| 10 | Sealed Secrets `v0.27.3` | Older release | Check for a newer release when convenient |
-| 11 | No network policies | Optional hardening (bonus in the brief) | Cilium supports them |
+| 1 | **Sealed Secrets key is not backed up or restored** | A rebuild makes all committed `SealedSecret`s undecryptable | Export the key, store it encrypted outside Git, and restore it before the controller starts |
+| 2 | **All Applications track the branch `feat/argo-cd` (`main` when in prod later)** | If the branch is deleted after merging, `root-app` and every app break | Switch `targetRevision` to `main` before the final delivery |
+| 3 | **All Applications use `project: default`** | No restriction on repositories, namespaces or kinds | Create an `infra` `AppProject` |
+| 4 | **Argo CD workloads have no resource limits** (upstream manifest) | The planned admission policy that enforces limits would reject them | Patch them, or exclude the `argocd` namespace from the policy |
+| 5 | **Certificates are from the staging issuer** | Browsers show a warning. The defense needs to demonstrate HTTPS | Switch to the production issuer once the Gateway is final |
+| 6 | **Hostnames and the public IP are hard-coded** in many manifests | A change of IP means editing many files | Use Kustomize `replacements` or a single variable |
+| 7 | Single replica of Traefik, cert-manager, Cilium operator, Argo CD | Acceptable for dev. The brief requires redundancy for the **application** | Application replicas on different nodes ([section 6](#6-from-the-test-app-to-the-real-application-helm)) |
+| 8 | Sealed Secrets `v0.27.3` | Older release | Check for a newer release when convenient |
+| 9 | No network policies | Optional hardening (bonus in the brief) | Cilium supports them |
