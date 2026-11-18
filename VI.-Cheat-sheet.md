@@ -242,7 +242,8 @@ Gateway API only **describes** the rules. A controller such as [Traefik](#traefi
 
 Each role has its own resource, so responsibilities and permissions can be separated. In our project, the same team plays every role, but the separation still applies through namespaces and RBAC.
 
-<img width="500" height="300" alt="Gateway API roles and their resources: https://kubernetes.io/blog/2021/04/22/evolving-kubernetes-networking-with-the-gateway-api/" src="https://github.com/user-attachments/assets/03fc2026-1018-4fa6-86bb-264ceb594187" />
+<img width="500" height="300" alt="Gateway API roles and their resources: https://kubernetes.io/blog/2021/04/22/evolving-kubernetes-networking-with-the-gateway-api/" src="https://github.com/user-attachments/assets/03fc2026-1018-4fa6-86bb-264ceb594187" /> <br>
+Source: https://gateway-api.sigs.k8s.io/docs/introduction/
 
 ### Certificates and security
 
