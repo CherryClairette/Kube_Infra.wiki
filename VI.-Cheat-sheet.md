@@ -115,6 +115,8 @@ my-app/
 | `helm template . -f values.yaml` | Render the final YAML without installing (what Argo CD does) |
 | `helm dependency update` | Download dependency charts, such as the official database chart |
 
+### Helm vs Kustomize
+
 | | Kustomize | Helm |
 |---|---|---|
 | Approach | Patch plain YAML with overlays | Template YAML with variables |
