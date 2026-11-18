@@ -218,7 +218,7 @@ When curling the control-plane's public IP, we should reach Traefik's default 40
 | Resource | Role | Ours |
 |---|---|---|
 | `GatewayClass` | Which controller handles the traffic | `traefik` (created by the Traefik chart) |
-| `Gateway` | The entry point: ports, protocols, hostnames, TLS certificates | `dev-traefik-gateway`, namespace `argocd-test-dev`, 4 listeners |
+| `Gateway` | The entry point: ports, protocols, hostnames, TLS certificates | `dev-traefik-gateway`, namespace `traefik`, 4 listeners |
 | `HTTPRoute` | Routing rules: which hostname and path go to which Service | `whoami`, `argocd-https`, and two redirects (http to https) |
 | `ReferenceGrant` | Allows a resource to reference an object in **another namespace** | `allow-dev-gateway-tls` in `traefik-tls` |
 
@@ -240,7 +240,7 @@ flowchart TB
     r2 --> s2["Service argocd-server"]
 ```
 
-**Listeners of the Gateway** (file `argocd/components/test/base/gateway.yaml`):
+**Listeners of the Gateway** (file `argocd/components/networking/gateway/base/gateway.yaml`):
 
 | Listener | Protocol and port | Hostname | TLS certificate | Routes allowed from |
 |---|---|---|---|---|
@@ -351,7 +351,7 @@ Certificates are created **explicitly** (`Certificate` objects) in a dedicated n
 |---|---|---|
 | `Certificate whoami-staging` → Secret `whoami-staging-tls` | `traefik-tls` | TLS for `app.13.135.22.141.sslip.io` |
 | `Certificate argocd-staging` → Secret `argocd-staging-tls` | `traefik-tls` | TLS for `argocd.13.135.22.141.sslip.io` |
-| `ReferenceGrant allow-dev-gateway-tls` | `traefik-tls` | Allows the `Gateway` in `argocd-test-dev` to read those two Secrets |
+| `ReferenceGrant allow-dev-gateway-tls` | `traefik-tls` | Allows the `Gateway` in `traefik` to read those two Secrets |
 
 **Why a `ReferenceGrant`?** By default a resource may not reference an object in another namespace. The grant is the explicit permission, defined by the **owner of the Secret**.
 
