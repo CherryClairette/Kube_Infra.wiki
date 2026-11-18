@@ -480,6 +480,6 @@ These are the problems we actually met, with the fix.
 | 4 | **Argo CD workloads have no resource limits** (upstream manifest) | The planned admission policy that enforces limits would reject them | Patch them, or exclude the `argocd` namespace from the policy |
 | 5 | **Certificates are from the staging issuer** | Browsers show a warning. The defense needs to demonstrate HTTPS | Switch to the production issuer once the Gateway is final |
 | 6 | **Hostnames and the public IP are hard-coded** in many manifests | A change of IP means editing many files | Use Kustomize `replacements` or a single variable |
-| 7 | Single replica of Traefik, cert-manager, Cilium operator, Argo CD | Acceptable for dev. The brief requires redundancy for the **application** | Application replicas on different nodes ([section 6](#6-from-the-test-app-to-the-real-application-helm)) |
+| 7 | Single replica of Traefik, cert-manager, Cilium operator, Argo CD | Acceptable for dev. The brief requires redundancy for the **application** | Application replicas on different nodes ([From the test app to the real application (Helm)](#from-the-test-app-to-the-real-application-helm)) |
 | 8 | Sealed Secrets `v0.27.3` | Older release | Check for a newer release when convenient |
 | 9 | No network policies | Optional hardening (bonus in the brief) | Cilium supports them |
