@@ -121,7 +121,7 @@ my-app/
 |---|---|---|
 | Approach | Patch plain YAML with overlays | Template YAML with variables |
 | Good for | Environment differences, small changes | Packaging an application with many options |
-| In this project | Platform components (`base` + `overlays`) | The application, as the brief requires |
+| In this project | Platform components (`base` + `overlays`) | The application |
 
 ## Converting `docker-compose` to Kubernetes
 
