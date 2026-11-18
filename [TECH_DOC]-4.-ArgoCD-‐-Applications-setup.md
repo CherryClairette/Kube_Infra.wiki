@@ -13,9 +13,8 @@ This page continues the [ArgoCD - Initial Setup](initial). The README explains h
 2. [How traffic reaches the cluster](#how-traffic-reaches-the-cluster)
 3. [Platform Setup](#platform-setup)
 4. [From the test app to the real application (Helm)](#from-the-test-app-to-the-real-application-helm)
-5. [Operations cheat sheet](#operations-cheat-sheet)
-6. [Troubleshooting](#troubleshooting)
-7. [Known limitations and technical debt](#known-limitations-and-technical-debt)
+5. [Troubleshooting](#troubleshooting)
+6. [Known limitations and technical debt](#known-limitations-and-technical-debt)
 
 ---
 
