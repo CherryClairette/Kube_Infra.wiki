@@ -16,7 +16,6 @@ This page continues the [ArgoCD - Initial Setup](initial). The README explains h
 5. [Operations cheat sheet](#operations-cheat-sheet)
 6. [Troubleshooting](#troubleshooting)
 7. [Known limitations and technical debt](#known-limitations-and-technical-debt)
-8. [Screenshot checklist](#screenshot-checklist)
 
 ---
 
@@ -207,3 +206,285 @@ When curling the control-plane's public IP, we should reach Traefik's default 40
 ---
 
 # Platform Setup
+
+## Step 1: Gateway API (CRDs and concepts)
+
+**Gateway API** is the Kubernetes standard to describe **how traffic enters the cluster and where it goes**. It replaces the older `Ingress` resource and separates responsibilities: the platform team owns the entry point, application teams own their routes. It only **describes** the rules. A controller (Traefik in our case) applies them.
+
+> [!NOTE]
+> Why Gateway API and not Ingress: it is the successor of `Ingress`, it is portable between controllers (no vendor annotations), it supports richer routing (headers, redirects, canary splits), and it lets us demonstrate **role separation** and cross-namespace access control (`ReferenceGrant`).
+
+**Resources used in this project:**
+
+| Resource | Role | Ours |
+|---|---|---|
+| `GatewayClass` | Which controller handles the traffic | `traefik` (created by the Traefik chart) |
+| `Gateway` | The entry point: ports, protocols, hostnames, TLS certificates | `dev-traefik-gateway`, namespace `argocd-test-dev`, 4 listeners |
+| `HTTPRoute` | Routing rules: which hostname and path go to which Service | `whoami`, `argocd-https`, and two redirects (http to https) |
+| `ReferenceGrant` | Allows a resource to reference an object in **another namespace** | `allow-dev-gateway-tls` in `traefik-tls` |
+
+```mermaid
+flowchart TB
+    gc["GatewayClass traefik<br/>which controller"] --> gw["Gateway dev-traefik-gateway<br/>entry point with 4 listeners"]
+
+    subgraph tls["namespace traefik-tls"]
+        cert["Certificates<br/>whoami-staging, argocd-staging"] --> sec["Secrets<br/>whoami-staging-tls, argocd-staging-tls"]
+        rg["ReferenceGrant<br/>allow-dev-gateway-tls"]
+    end
+    gw -. "certificateRefs" .-> sec
+    rg -. "allows access to" .-> sec
+
+    r1["HTTPRoute whoami<br/>host app..."] -- "parentRef websecure" --> gw
+    r2["HTTPRoute argocd-https<br/>host argocd..."] -- "parentRef websecure-argocd" --> gw
+    r3["Redirect HTTPRoutes<br/>port 80 to HTTPS"] -- "parentRef web, web-argocd" --> gw
+    r1 --> s1["Service whoami"]
+    r2 --> s2["Service argocd-server"]
+```
+
+**Listeners of the Gateway** (file `argocd/components/test/base/gateway.yaml`):
+
+| Listener | Protocol and port | Hostname | TLS certificate | Routes allowed from |
+|---|---|---|---|---|
+| `web` | HTTP `8000` | `app.13.135.22.141.sslip.io` | none | All namespaces |
+| `websecure` | HTTPS `8443` | `app.13.135.22.141.sslip.io` | `whoami-staging-tls` | Same namespace |
+| `web-argocd` | HTTP `8000` | `argocd.13.135.22.141.sslip.io` | none | All namespaces |
+| `websecure-argocd` | HTTPS `8443` | `argocd.13.135.22.141.sslip.io` | `argocd-staging-tls` | All namespaces |
+
+> [!IMPORTANT]
+> A listener's `port` is the **container port of a Traefik entrypoint** (`8000` for `web`, `8443` for `websecure`), **not** the port exposed to the Internet (80 and 443). A listener on port 80 is refused by Traefik.
+
+**How the CRDs are installed.** The Gateway API resources are not built into Kubernetes. The `gateway-api` application installs the standard channel `v1.7.0` from the upstream release file, at **wave -10** so that the CRDs exist before anything uses them.
+
+```bash
+kubectl get crd | grep gateway.networking.k8s.io
+kubectl get gatewayclass
+kubectl get gateway -A
+```
+
+![Gateway API CRDs and the traefik GatewayClass accepted](images/screenshots/03-gatewayclass-crds.png)
+
+## Step 2: Traefik
+
+**Traefik** is the ingress controller: pods that receive external traffic and apply the Gateway API rules. It supports Gateway API natively, and it has a simple Helm chart. It is deployed through a **multi-source Argo CD application**: chart `traefik` `42.3.2` from `https://traefik.github.io/charts` plus values from Git (`argocd/components/networking/overlays/dev/values.yaml`).
+
+| Value | Meaning |
+|---|---|
+| `providers.kubernetesGateway.enabled: true` | Traefik reads Gateway API objects |
+| `providers.kubernetesIngress.enabled: false` | The legacy `Ingress` provider is off |
+| `gateway.enabled: false` | The chart does **not** create a `Gateway`. We define our own |
+| `service.spec.type: NodePort` | Exposed on every node |
+| `ports.web`: `port 8000`, `exposedPort 80`, `nodePort 30080` | HTTP entrypoint |
+| `ports.websecure`: `port 8443`, `exposedPort 443`, `nodePort 30443` | HTTPS entrypoint |
+| `deployment.podLabels`, `resources` | Recommended labels, CPU and memory requests and limits |
+
+> [!NOTE]
+> `externalTrafficPolicy` is left at its default (`Cluster`). With `Cluster`, any node's NodePort works wherever the Traefik pod runs, so Traefik does not have to be on `kube-1`. `Local` would only work if Traefik were pinned to `kube-1`.
+
+```bash
+kubectl -n traefik get pods,svc -o wide
+kubectl -n traefik get svc traefik          # PORT(S) 80:30080/TCP,443:30443/TCP
+```
+
+![Traefik pod running and the NodePort service](images/screenshots/04-traefik-pods-svc.png)
+
+## Step 3: test application and HTTP route
+
+> [!NOTE]
+> This step exists to prove that the whole chain works: Git → Argo CD → Gateway API → Traefik → pod. **It is temporary.** It will be replaced by the real application ([From the test app to the real application helm](#from-the-test-app-to-the-real-application-helm)).
+
+The test application is `traefik/whoami`, a tiny server that echoes request details. It lives in `argocd/components/test` and contains a `Deployment` and `Service` (`whoami`), a `ConfigMap`, the shared `Gateway` and the routes. Its dev overlay adds the prefix `dev-` to all names (hence `dev-traefik-gateway`), and a Kustomize `nameReference` config keeps the route references in sync with the renamed objects.
+
+Verify:
+
+```bash
+curl -ik https://app.13.135.22.141.sslip.io      # whoami output once the certificate is issued
+curl -i  http://app.13.135.22.141.sslip.io       # 301 to HTTPS
+```
+
+![whoami response in the browser or curl](images/screenshots/05-whoami-response.png)
+
+## Step 4: cert-manager and the Let's Encrypt staging issuer
+
+**cert-manager** requests, stores and renews TLS certificates automatically. This enables having HTTPS everywhere. It is split into three Argo CD applications so that each can be ordered and diffed correctly:
+
+| Application | Wave | Content |
+|---|---|---|
+| `cert-manager-crds` | 0 | The CRDs only (`Certificate`, `ClusterIssuer`, ...) |
+| `cert-manager` | 10 | The controllers, with `config.enableGatewayAPI: true` and resource limits |
+| `cert-manager-config` | 20 | `ClusterIssuer`, `Certificate`s, `ReferenceGrant` |
+
+**Challenge type: HTTP-01 only.** Let's Encrypt must verify that we control the domain. HTTP-01 means it requests a token at `http://<host>/.well-known/acme-challenge/<token>` on **port 80**. DNS-01 is impossible because sslip.io has no DNS API.
+
+```mermaid
+sequenceDiagram
+    participant A as Argo CD
+    participant CM as cert-manager
+    participant LE as Let's Encrypt staging
+    participant T as Traefik
+
+    A->>CM: ClusterIssuer and Certificate from Git
+    CM->>LE: order for app.13.135.22.141.sslip.io
+    LE-->>CM: challenge token
+    CM->>T: temporary HTTPRoute for /.well-known/acme-challenge/token (listener web)
+    LE->>T: GET http://app.13.135.22.141.sslip.io/.well-known/acme-challenge/token
+    T-->>LE: the token
+    LE-->>CM: signed certificate
+    CM->>CM: store it in a Secret in namespace traefik-tls
+```
+
+The issuer (`letsencrypt-staging`) lists two HTTP-01 solvers, each with `gatewayHTTPRoute.parentRefs` pointing at the HTTP listeners of the Gateway (`web` and `web-argocd`), so the temporary challenge routes attach to the right port-80 listener.
+
+> [!TIP]
+> We start with the **staging** issuer: no strict rate limits, so mistakes are free. Its certificates are **not trusted by browsers** (expect a warning) until it is switched to the production issuer (`overlays/prod/clusterissuer-production.yaml`).
+
+```bash
+kubectl get clusterissuer                     # letsencrypt-staging READY=True
+kubectl get certificate,order,challenge -A    # Certificates READY=True, no pending challenge
+```
+
+![ClusterIssuer ready and certificates issued](images/screenshots/06-clusterissuer-certificates.png)
+
+## Step 5: HTTPS (certificates, ReferenceGrant, redirect)
+
+Certificates are created **explicitly** (`Certificate` objects) in a dedicated namespace, `traefik-tls`, instead of through annotations on the `Gateway`. Only that namespace holds the TLS private keys, which keeps them away from application namespaces and makes RBAC simple.
+
+| Object | Namespace | Purpose |
+|---|---|---|
+| `Certificate whoami-staging` → Secret `whoami-staging-tls` | `traefik-tls` | TLS for `app.13.135.22.141.sslip.io` |
+| `Certificate argocd-staging` → Secret `argocd-staging-tls` | `traefik-tls` | TLS for `argocd.13.135.22.141.sslip.io` |
+| `ReferenceGrant allow-dev-gateway-tls` | `traefik-tls` | Allows the `Gateway` in `argocd-test-dev` to read those two Secrets |
+
+**Why a `ReferenceGrant`?** By default a resource may not reference an object in another namespace. The grant is the explicit permission, defined by the **owner of the Secret**.
+
+**TLS is terminated at the Gateway.** Traefik decrypts HTTPS on the `websecure*` listeners (`mode: Terminate`) and talks plain HTTP to the backend Service. This is why Argo CD runs with `server.insecure: "true"` (step 6).
+
+**HTTP to HTTPS redirect** is an `HTTPRoute` with a `RequestRedirect` filter (status `301`) attached to the port-80 listeners. It matches **by hostname**, so the more specific challenge routes that cert-manager creates still win and certificate issuance keeps working.
+
+> [!WARNING]
+> Do **not** enable the redirect at the Traefik entrypoint level (`ports.web.redirections`). It would redirect Let's Encrypt's HTTP-01 request too, and certificates would never be issued.
+
+```bash
+kubectl -n traefik-tls get certificate,secret
+curl -ikL http://app.13.135.22.141.sslip.io      # 301, then the app over HTTPS
+```
+
+![Browser showing the staging certificate warning and the padlock details](images/screenshots/07-https-staging-certificate.png)
+
+## Step 6: Argo CD web UI
+
+The UI is exposed through the same Gateway at `https://argocd.13.135.22.141.sslip.io`. The `argocd-ui` application (wave 50, last) contains:
+
+| Object | What it does |
+|---|---|
+| `ConfigMap argocd-cmd-params-cm` | `server.insecure: "true"`: `argocd-server` serves plain HTTP, TLS is handled by the Gateway |
+| `ConfigMap argocd-cm` | `url`: the external URL, used for redirects and by OIDC |
+| `Deployment argocd-server` (patch) | A pod annotation that changes when the config changes, to restart the server |
+| `HTTPRoute argocd-https` | Hostname `argocd...` → Service `argocd-server:80`, on listener `websecure-argocd` |
+| `HTTPRoute argocd-http-redirect` | `301` to HTTPS, on listener `web-argocd` |
+
+> [!NOTE]
+> To understand how ArgoCD itself was installed, go to [Cluster provisioning with Ansible](provisioning) and [ArgoCD - Initial Setup](initial).
+
+At the moment, logging into ArgoCD is only possible through the `admin` user.
+
+> [!IMPORTANT]
+> We will soon implement **OIDC authentication on every tool, Argo CD included**. The local `admin` account is a temporary bootstrap method, to be replaced by dex and Keycloak (steps aren't described here yet).
+
+![Argo CD UI: application graph of root-app](images/screenshots/08-argocd-ui.png)
+
+## Step 7: Sealed Secrets
+
+Kubernetes `Secret`s are only base64-encoded, so they cannot be committed. **Sealed Secrets** solves it with asymmetric encryption:
+
+```mermaid
+flowchart LR
+    dev["Developer<br/>kubeseal"] -- "encrypt with the<br/>controller PUBLIC key" --> ss["SealedSecret<br/>safe to commit"]
+    ss --> git[("Git")]
+    git --> argo["Argo CD"]
+    argo --> ctrl["sealed-secrets-controller<br/>holds the PRIVATE key"]
+    ctrl -- "decrypts" --> sec["Secret<br/>in the cluster only"]
+```
+
+- The **controller** (namespace `kube-system`, `v0.27.3`, with CPU and memory limits) generates a key pair. Only it can decrypt.
+- `kubeseal` encrypts a secret with the **public** key into a `SealedSecret`, which **is safe to commit**.
+- Argo CD syncs the `SealedSecret`, and the controller turns it into a normal `Secret`.
+
+Use (from `kube-1`, with `kubeseal` matching the controller version):
+
+```bash
+kubectl create secret generic my-secret \
+  --from-literal=password='CHANGE_ME' --dry-run=client -o yaml \
+| kubeseal --controller-name sealed-secrets-controller \
+           --controller-namespace kube-system --format yaml \
+> my-sealed-secret.yaml          # we commit this file, never the plain Secret
+```
+
+A sealed secret is bound to its **name and namespace** by default (strict scope), so it cannot be reused elsewhere.
+
+> [!CAUTION]
+> **Back up the controller's private key.** If the cluster is rebuilt (which the defense demonstrates), a new controller generates a **new** key and every committed `SealedSecret` becomes impossible to decrypt. Export the key, store it **encrypted and outside Git** (the same way as the repository deploy key, see the README, *Private repository access*), and restore it before the controller starts:
+> ```bash
+> kubectl -n kube-system get secret \
+>   -l sealedsecrets.bitnami.com/sealed-secrets-key=active -o yaml > sealed-secrets-key.yaml
+> # encrypt it, store it outside Git, then delete the plain file
+> ```
+
+> [!NOTE]
+> No `SealedSecret` is committed yet. The first real users will be the registry credentials, the Keycloak and dex client secrets, and the application's database password.
+
+```bash
+kubectl -n kube-system get pods -l name=sealed-secrets-controller
+kubectl get sealedsecrets -A
+```
+
+![sealed-secrets-controller running](images/screenshots/09-sealed-secrets-controller.png)
+
+---
+
+# From the test app to the real application (Helm)
+
+The test app (`whoami`) only proves the chain works. We are later going to implement an application originally deployed with `docker-compose` (`sample-app-master`), to be converted and deployed by:
+
+- creating a **Helm chart** for the application and use the **official chart for the database**;
+- creating a **GitOps repository** (Kustomize) to deploy it;
+- **automating** the deployment and **verify the application status** (sync and health) through the GitOps operator;
+- keeping the **infrastructure** and the **application** in two separate repositories.
+
+---
+
+# Troubleshooting
+
+
+These are the problems we actually met, with the fix.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| App `OutOfSync` forever, logs say "partial sync operation ... successful" | Defaults added to CRDs by the API server or a webhook look like drift | Annotate the Application with `argocd.argoproj.io/compare-options: ServerSideDiff=true` (add `IncludeMutationWebhook=true` for cert-manager) |
+| App `Unknown`, `ComparisonError ... additional properties 'podLabels' not allowed` | Helm values do not match the chart's schema | Put labels under `deployment.podLabels`. Test with `helm template` |
+| `Deployment ... Duplicate value: "web"` after taking over a manual Helm release | The old Deployment has a port with the same name and a different number, merged by server-side apply | Delete the Deployment once and let Argo CD recreate it. Delete the old Helm release secrets (`sh.helm.release.v1.*`), never `helm uninstall` a release that owns CRDs |
+| `Gateway` `Programmed: False` | Listener port is `80` or `443`, not a Traefik entrypoint port | Use `8000` (web) and `8443` (websecure) |
+| CRD sync denied: `Installing CRDs with version before v1.5.0 is prohibited` | Git points to an older Gateway API than what is installed (`safe-upgrades` policy) | Set Git to the installed version or newer. Never delete the policy |
+| `Cannot load CertificateRef ... secret not found` | Certificate not issued yet, or missing `ReferenceGrant` entry | `kubectl get certificate,order,challenge -A`, check the challenge and the grant |
+| `curl http://<ip>` returns `301` | Expected HTTP to HTTPS redirect | `curl -ik https://<ip>` |
+| App `OutOfSync` although `argocd app diff` is empty | Stale comparison, or the `ServerSideDiff` annotation is not on the live `Application` yet (`root-app` has not synced it) | Hard refresh the app, check `kubectl -n argocd get app <app> -o jsonpath='{.metadata.annotations}'` |
+
+---
+
+# Future improvements
+
+> [!NOTE]
+> Everything runs in `dev`, so single replicas and staging certificates are acceptable as of today. This section lists what to fix before the platform is considered finished, ordered by priority.
+
+| # | Item | Why it matters | Fix |
+|---|---|---|---|
+| 1 | **The shared `Gateway` lives in the test app** (`dev-traefik-gateway`) | Argo CD UI, cert-manager solvers and the `ReferenceGrant` depend on it. Removing the test app breaks them. The `prod` overlays also reference the `dev-` Gateway | Move the `Gateway` and redirects to the `networking` component, namespace `traefik` |
+| 2 | **Sealed Secrets key is not backed up or restored** | A rebuild makes all committed `SealedSecret`s undecryptable | Export the key, store it encrypted outside Git, and restore it before the controller starts |
+| 3 | **All Applications track the branch `feat/argo-cd` (`main` when in prod later)** | If the branch is deleted after merging, `root-app` and every app break | Switch `targetRevision` to `main` before the final delivery |
+| 4 | **All Applications use `project: default`** | No restriction on repositories, namespaces or kinds | Create an `infra` `AppProject` |
+| 5 | **The `prod` Traefik values still use a top-level `podLabels`** | Same schema error as in `dev`. The `prod` app would be `Unknown` | Move it under `deployment` |
+| 6 | **Argo CD workloads have no resource limits** (upstream manifest) | The planned admission policy that enforces limits would reject them | Patch them, or exclude the `argocd` namespace from the policy |
+| 7 | **Certificates are from the staging issuer** | Browsers show a warning. The defense needs to demonstrate HTTPS | Switch to the production issuer once the Gateway is final |
+| 8 | **Hostnames and the public IP are hard-coded** in many manifests | A change of IP means editing many files | Use Kustomize `replacements` or a single variable |
+| 9 | Single replica of Traefik, cert-manager, Cilium operator, Argo CD | Acceptable for dev. The brief requires redundancy for the **application** | Application replicas on different nodes ([section 6](#6-from-the-test-app-to-the-real-application-helm)) |
+| 10 | Sealed Secrets `v0.27.3` | Older release | Check for a newer release when convenient |
+| 11 | No network policies | Optional hardening (bonus in the brief) | Cilium supports them |
