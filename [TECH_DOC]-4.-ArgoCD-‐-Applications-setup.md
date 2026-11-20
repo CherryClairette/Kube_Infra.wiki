@@ -314,15 +314,18 @@ curl -i  http://app.13.135.22.141.sslip.io       # 301 to HTTPS
 
 ## Step 4: cert-manager and the Let's Encrypt staging issuer
 
-**cert-manager** requests, stores and renews TLS certificates automatically. This enables having HTTPS everywhere. It is split into three Argo CD applications so that each can be ordered and diffed correctly:
+**cert-manager** requests, stores and renews TLS certificates automatically. This enables having HTTPS everywhere.
 
-| Application | Wave | Content |
-|---|---|---|
-| `cert-manager-crds` | 0 | The CRDs only (`Certificate`, `ClusterIssuer`, ...) |
-| `cert-manager` | 10 | The controllers, with `config.enableGatewayAPI: true` and resource limits |
-| `cert-manager-config` | 20 | `ClusterIssuer`, `Certificate`s, `ReferenceGrant` |
+It is split into three Argo CD applications, one per layer. Each layer needs the previous one to exist, so they are deployed in order (waves) and diffed separately:
 
-**Challenge type: HTTP-01 only.** Let's Encrypt must verify that we control the domain. HTTP-01 means it requests a token at `http://<host>/.well-known/acme-challenge/<token>` on **port 80**. DNS-01 is impossible because sslip.io has no DNS API.
+| Application | Wave | Layer | What it contains | Why it must come at this point |
+|---|---|---|---|---|
+| `cert-manager-crds` | 0 | **Vocabulary** | The CRDs only: they teach Kubernetes the new resource types (`Certificate`, `ClusterIssuer`, ...) | The API server rejects any `Certificate` or `ClusterIssuer` until its CRD exists |
+| `cert-manager` | 10 | **Program** | The cert-manager pods: the controller, the webhook, and cainjector (gives the API server (kube-apiserver) the CA it needs to trust the webhook), with `config.enableGatewayAPI: true` and resource limits | It does the work, and needs the CRDs to know what to watch |
+| `cert-manager-config` | 20 | **Settings** | Our own objects: `ClusterIssuer`, `Certificate` requests (the issued certs are stored in Secrets), `ReferenceGrant` | They are only accepted once the CRDs exist, and only acted on once the controller is running |
+
+> [!NOTE]
+> In short: **crds** defines *what* can be created, **cert-manager** is *who* acts on it, **config** says *what we actually want* (which issuer, which certificates).
 
 ```mermaid
 sequenceDiagram
