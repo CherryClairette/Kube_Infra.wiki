@@ -216,6 +216,24 @@ This is useful for tools that have no login of their own, such as the Prometheus
 > [!NOTE]
 > The open-source version of Traefik has no built-in OIDC login. `forwardAuth` needs a separate component that speaks OIDC, such as oauth2-proxy.
 
+
+### Traefik ports: `port`, `exposedPort` and `nodePort`
+ 
+In the Traefik Helm chart, each entrypoint (`web`, `websecure`) has three port values. They are three different levels of the same path, from the pod up to the outside of the node.
+ 
+![Traefik port levels](images/traefik-ports.png)
+ 
+| Value | Level | What it is | Our value (`web` / `websecure`) |
+|-------|-------|------------|----------------------------------|
+| `port` | Pod (container) | Port Traefik **listens on** inside its container. It is also the Traefik entrypoint port, which is why a Gateway listener must use it. | `8000` / `8443` |
+| `exposedPort` | Service | Port of the Kubernetes **Service**, reachable inside the cluster. The Service forwards it to the container `port`. | `80` / `443` |
+| `nodePort` | Node | Port opened on **every node** (range 30000-32767) so traffic from outside the cluster can enter. Only used with `type: NodePort`. | `30080` / `30443` |
+ 
+> [!NOTE]
+> Traffic path: client `:443` → haproxy (kube-1) → `<node>:30443` (`nodePort`) → Service `:443` (`exposedPort`) → Traefik container `:8443` (`port`).
+
+<img width="900" height="100" alt="image" src="https://github.com/user-attachments/assets/6831131c-73f5-410d-bc2a-a22d8f218aac" />
+
 ### Metrics with Prometheus
 
 Traefik can expose metrics in Prometheus format: number of requests, response codes and latency, per route and service. Prometheus collects them automatically (kube-prometheus-stack discovers them through a `ServiceMonitor`), and Grafana can then display them in dashboards and alert on errors or slow responses.
