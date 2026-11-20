@@ -4,17 +4,17 @@
 
 # Introduction
 
-This page continues the [ArgoCD - Initial Setup](initial). The README explains how Argo CD is bootstrapped: purpose, repository structure, the `root-app`, private repository access, Kustomize environments, key rotation and the first verification. This page starts where it stops and documents **what Argo CD deploys once it is running**, and how.
+This page continues the [ArgoCD - Initial Setup](initial). That page explains how Argo CD is bootstrapped: purpose, repository structure, the `root-app`, private repository access, Kustomize environments, key rotation and the first verification. This page starts where it stops and documents **what Argo CD deploys once it is running**, and how.
 
 # Table of contents
 
 1. [What this document covers](#what-this-document-covers)
 2. [Repository layout and applications](#repository-layout-and-applications)
-2. [How traffic reaches the cluster](#how-traffic-reaches-the-cluster)
-3. [Platform Setup](#platform-setup)
-4. [From the test app to the real application (Helm)](#from-the-test-app-to-the-real-application-helm)
-5. [Troubleshooting](#troubleshooting)
-6. [Future improvements](#future-improvements)
+3. [How traffic reaches the cluster](#how-traffic-reaches-the-cluster)
+4. [Platform Setup](#platform-setup)
+5. [From the test app to the real application (Helm)](#from-the-test-app-to-the-real-application-helm)
+6. [Troubleshooting](#troubleshooting)
+7. [Future improvements](#future-improvements)
 
 ---
 
@@ -25,8 +25,8 @@ Once the `root-app` is applied (see [ArgoCD - Initial Setup](https://github.com/
 | Step | What | Argo CD application(s) | Defined in | 
 |---|---|---|---|
 | 1 | Gateway API CRDs | `gateway-api` | `argocd/components/gateway-api` | 
-| 2 | Traefik ingress controller | `traefik` | `argocd/components/networking/overlays/dev/values.yaml` | 
-| 3 | HTTP test route with a test app (`whoami`) - _TEMPORARY_ | `argocd-test-dev` | `argocd/components/test` | 
+| 2 | Traefik ingress controller | `traefik` | `argocd/components/networking/traefik/values-dev.yaml` | 
+| 3 | HTTP test route with a test app (`whoami`) - _TEMPORARY_ | `argocd-test-dev` and `traefik-gateway` (the shared `Gateway`) | `argocd/components/test`, `argocd/components/networking/gateway` |
 | 4 | cert-manager and a Let's Encrypt **staging** issuer | `cert-manager-crds`, `cert-manager`, `cert-manager-config` | `argocd/components/cert-manager*` | 
 | 5 | HTTPS: certificates, `ReferenceGrant`, HTTP to HTTPS redirect | `cert-manager-config`, `argocd-test-dev` | `argocd/components/cert-manager`, `.../test` | 
 | 6 | Argo CD web UI through a `HTTPRoute` | `argocd-ui` | `argocd/components/argocd-ui` | 
@@ -44,25 +44,27 @@ The README describes the base structure (`bootstrap/`, `apps/`, `components/`, `
 Below, a representation of the ArgoCD part of the repository.
 
 ```
-
 argocd/
 │── bootstrap/root-app.yaml      # the only object applied by hand (once)
 │── apps/                        # one Argo CD Application per component
-│   ├── gateway-api.yaml  
-│   ├── traefik.yaml  
+│   ├── gateway-api.yaml
+│   ├── traefik.yaml
+│   ├── gateway.yaml             # the application is named traefik-gateway
 │   ├── cert-manager*.yaml
-│   ├── argocd-ui.yaml  
+│   ├── argocd-ui.yaml
 │   ├── sealed-secrets.yaml
-│   ├── networking.yaml  
-│   ├── identity.yaml  
-│   ├── observability.yaml  
+│   ├── identity.yaml
+│   ├── observability.yaml
 │   ├── logging.yaml
-│   ├── dashboard.yaml  
-│   ├── security.yaml  
-│   ├── registry.yaml  
-│   ├── storage.yaml   
+│   ├── dashboard.yaml
+│   ├── security.yaml
+│   ├── registry.yaml
+│   ├── storage.yaml
 │   └── test/dev-test.yaml       # temporary test application
 └── components/                  # what each application deploys
+    ├── networking/              # Traefik values and the shared Gateway
+    │   ├── traefik/values-{dev,prod}.yaml
+    │   └── gateway/{base,overlays/{dev,prod}}/
     └── <component>/{base,overlays/{dev,prod}}/
 ```
 
@@ -83,6 +85,7 @@ flowchart TB
         root --> c4["cert-manager"]
         root --> c5["sealed-secrets"]
         root --> c6["cert-manager-config"]
+        root --> c6b["traefik-gateway"]
         root --> c7["argocd-ui"]
         root --> c8["argocd-test-dev"]
         root --> c9["etc."]
@@ -109,11 +112,11 @@ flowchart TB
 | `traefik-gateway` | 30 | Kustomize (the shared `Gateway` and its 4 listeners) | `traefik` |
 | `argocd-test-dev` | 40 | Kustomize, test app | `argocd-test-dev` |
 | `argocd-ui` | 50 | Kustomize (config, routes) | `argocd` |
-| `networking`, `identity`, `observability`, `logging`, `dashboard`, `security`, `registry`, `storage` | none (default 0) | Placeholder `ConfigMap` | one namespace each |
+| `identity`, `observability`, `logging`, `dashboard`, `security`, `registry`, `storage` | none (default 0) | Placeholder `ConfigMap` | one namespace each |
 
 ## Sync waves: the order things are created
 
-Waves apply **in ascending order**, and Argo CD waits for the objects of one wave to be healthy before starting the next. The order matters because each layer needs the previous one:
+Waves apply **in ascending order**, so each layer is created after the previous one. The order matters because each layer needs the previous one:
 
 ```
 -10  gateway-api:                                 the Gateway API CRDs must exist first
@@ -149,12 +152,11 @@ Waves are used at two levels: between applications (the annotation on the `Appli
 | `selfHeal: true` | Manual changes in the cluster are reverted to match Git |
 | `CreateNamespace=true` | Argo CD creates the destination namespace |
 | `ServerSideApply=true` | The API server merges the manifest. Needed for very large CRDs, and avoids ownership conflicts |
-| `ServerSideDiff=true` | Argo CD compares against a **dry-run** of the API server instead of raw text, so schema defaults added to CRDs do not show as drift |
+| `ServerSideDiff=true` | Argo CD compares against a **dry-run** of the API server instead of raw text, so defaults added to CRDs and to list items do not show as drift. Used on `gateway-api`, `cert-manager-config` and `argocd-ui` |
 | `IncludeMutationWebhook=true` | Also includes cert-manager's mutating webhook in that dry-run |
-| `ApplyOutOfSyncOnly=true` | Re-applies only the objects that differ (faster partial syncs) |
 
 > [!TIP]
-> Without `ServerSideDiff`, applications that contain CRDs (Gateway API, cert-manager issuers) stay `OutOfSync` forever even though nothing is wrong. The logs then repeat "partial sync operation ... successful". See [troubleshooting](#8-troubleshooting).
+> Without `ServerSideDiff`, applications that contain CRDs or defaulted fields (Gateway API, the Gateway's listeners, cert-manager issuers) can stay `OutOfSync` forever even though nothing is wrong. See [troubleshooting](#troubleshooting).
 
 ## Daily workflow
 
@@ -224,7 +226,7 @@ When curling the control-plane's public IP, we should reach Traefik's default 40
 | `GatewayClass` | Which controller handles the traffic | `traefik` (created by the Traefik chart) |
 | `Gateway` | The entry point: ports, protocols, hostnames, TLS certificates | `dev-traefik-gateway`, namespace `traefik`, 4 listeners |
 | `HTTPRoute` | Routing rules: which hostname and path go to which Service | `whoami`, `argocd-https`, and two redirects (http to https) |
-| `ReferenceGrant` | Allows a resource to reference an object in **another namespace** | `allow-dev-gateway-tls` in `traefik-tls` |
+| `ReferenceGrant` | Allows a resource to reference an object in **another namespace** | `allow-traefik-gateway-tls` in `traefik-tls` |
 
 ```mermaid
 flowchart TB
@@ -232,7 +234,7 @@ flowchart TB
 
     subgraph tls["namespace traefik-tls"]
         cert["Certificates<br/>whoami-staging, argocd-staging"] --> sec["Secrets<br/>whoami-staging-tls, argocd-staging-tls"]
-        rg["ReferenceGrant<br/>allow-dev-gateway-tls"]
+        rg["ReferenceGrant<br/>allow-traefik-gateway-tls"]
     end
     gw -. "certificateRefs" .-> sec
     rg -. "allows access to" .-> sec
@@ -249,9 +251,12 @@ flowchart TB
 | Listener | Protocol and port | Hostname | TLS certificate | Routes allowed from |
 |---|---|---|---|---|
 | `web` | HTTP `8000` | `app.13.135.22.141.sslip.io` | none | All namespaces |
-| `websecure` | HTTPS `8443` | `app.13.135.22.141.sslip.io` | `whoami-staging-tls` | Same namespace |
+| `websecure` | HTTPS `8443` | `app.13.135.22.141.sslip.io` | `whoami-staging-tls` | All namespaces |
 | `web-argocd` | HTTP `8000` | `argocd.13.135.22.141.sslip.io` | none | All namespaces |
 | `websecure-argocd` | HTTPS `8443` | `argocd.13.135.22.141.sslip.io` | `argocd-staging-tls` | All namespaces |
+
+> [!NOTE]
+> Every listener uses `from: All` because the routes live in **other namespaces** (`argocd`, `argocd-test-dev`). With `from: Same`, a route outside `traefik` is refused (`Accepted: False`) and its application shows as `Degraded`.
 
 > [!IMPORTANT]
 > A listener's `port` is the **container port of a Traefik entrypoint** (`8000` for `web`, `8443` for `websecure`), **not** the port exposed to the Internet (80 and 443). A listener on port 80 is refused by Traefik.
@@ -269,7 +274,7 @@ kubectl get gateway -A
 
 ## Step 2: Traefik
 
-**Traefik** is the ingress controller: pods that receive external traffic and apply the Gateway API rules. It supports Gateway API natively, and it has a simple Helm chart. It is deployed through a **multi-source Argo CD application**: chart `traefik` `42.3.2` from `https://traefik.github.io/charts` plus values from Git (`argocd/components/networking/overlays/dev/values.yaml`).
+**Traefik** is the ingress controller: pods that receive external traffic and apply the Gateway API rules. It supports Gateway API natively, and it has a simple Helm chart. It is deployed through a **multi-source Argo CD application**: chart `traefik` `42.3.2` from `https://traefik.github.io/charts` plus values from Git (`argocd/components/networking/traefik/values-dev.yaml`).
 
 | Value | Meaning |
 |---|---|
@@ -296,7 +301,7 @@ kubectl -n traefik get svc traefik          # PORT(S) 80:30080/TCP,443:30443/TCP
 > [!NOTE]
 > This step exists to prove that the whole chain works: Git → Argo CD → Gateway API → Traefik → pod. **It is temporary.** It will be replaced by the real application ([From the test app to the real application helm](#from-the-test-app-to-the-real-application-helm)).
 
-The test application is `traefik/whoami`, a tiny server that echoes request details. It lives in `argocd/components/test` and contains a `Deployment` and `Service` (`whoami`), a `ConfigMap`, the shared `Gateway` and the routes. Its dev overlay adds the prefix `dev-` to all names (hence `dev-traefik-gateway`), and a Kustomize `nameReference` config keeps the route references in sync with the renamed objects.
+The test application is `traefik/whoami`, a tiny server that echoes request details. It lives in `argocd/components/test` and contains a `Deployment` and `Service` (`whoami`), a `ConfigMap` and the two routes. The shared `Gateway` it attaches to is **not** part of it: it belongs to the `traefik-gateway` application (`argocd/components/networking/gateway`, wave 30). The test's dev overlay adds the prefix `dev-` to all names, and `dev-route-patch.yaml` points the routes at the Gateway `dev-traefik-gateway` in the `traefik` namespace. A Kustomize `nameReference` config keeps the `Service` name used by the routes in sync with the renamed Service.
 
 Verify:
 
@@ -356,7 +361,7 @@ Certificates are created **explicitly** (`Certificate` objects) in a dedicated n
 |---|---|---|
 | `Certificate whoami-staging` → Secret `whoami-staging-tls` | `traefik-tls` | TLS for `app.13.135.22.141.sslip.io` |
 | `Certificate argocd-staging` → Secret `argocd-staging-tls` | `traefik-tls` | TLS for `argocd.13.135.22.141.sslip.io` |
-| `ReferenceGrant allow-dev-gateway-tls` | `traefik-tls` | Allows the `Gateway` in `traefik` to read those two Secrets |
+| `ReferenceGrant allow-traefik-gateway-tls` | `traefik-tls` | Allows the `Gateway` in `traefik` to read those two Secrets |
 
 **Why a `ReferenceGrant`?** By default a resource may not reference an object in another namespace. The grant is the explicit permission, defined by the **owner of the Secret**.
 
@@ -464,6 +469,8 @@ These are the problems we actually met, with the fix.
 | `Cannot load CertificateRef ... secret not found` | Certificate not issued yet, or missing `ReferenceGrant` entry | `kubectl get certificate,order,challenge -A`, check the challenge and the grant |
 | `curl http://<ip>` returns `301` | Expected HTTP to HTTPS redirect | `curl -ik https://<ip>` |
 | App `OutOfSync` although `argocd app diff` is empty | Stale comparison, or the `ServerSideDiff` annotation is not on the live `Application` yet (`root-app` has not synced it) | Hard refresh the app, check `kubectl -n argocd get app <app> -o jsonpath='{.metadata.annotations}'` |
+| App `Degraded`, an `HTTPRoute` shows `Accepted: False` (`NotAllowedByListeners`) | The route is in another namespace than the `Gateway`, and the listener has `allowedRoutes.namespaces.from: Same` | Set `from: All` on the listener, then check `kubectl describe httproute <name>` |
+| Two `Gateway` objects, one with no Argo CD owner | A manual `Gateway` from an earlier test competes for the same hostnames | `kubectl get gateway -A -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,OWNER:.metadata.annotations.argocd\\.argoproj\\.io/tracking-id`, then delete the one with an empty `OWNER` after checking nothing references it |
 
 ---
 
@@ -483,3 +490,4 @@ These are the problems we actually met, with the fix.
 | 7 | Single replica of Traefik, cert-manager, Cilium operator, Argo CD | Acceptable for dev. The brief requires redundancy for the **application** | Application replicas on different nodes ([From the test app to the real application (Helm)](#from-the-test-app-to-the-real-application-helm)) |
 | 8 | Sealed Secrets `v0.27.3` | Older release | Check for a newer release when convenient |
 | 9 | No network policies | Optional hardening (bonus in the brief) | Cilium supports them |
+| 10 | **The shared `Gateway` is named with the `dev-` prefix and still has a test label** | A shared singleton named per environment forces every route and the issuer to know `dev-traefik-gateway`. The `Gateway` also carries `part-of: gateway-api-test` | Drop the prefix from the Gateway overlay (rename the references in the routes and issuer in the same commit) and set `part-of: platform` |
