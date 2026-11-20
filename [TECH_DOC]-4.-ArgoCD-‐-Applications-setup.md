@@ -152,7 +152,7 @@ Waves are used at two levels: between applications (the annotation on the `Appli
 | `selfHeal: true` | Manual changes in the cluster are reverted to match Git |
 | `CreateNamespace=true` | Argo CD creates the destination namespace |
 | `ServerSideApply=true` | The API server merges the manifest. Needed for very large CRDs, and avoids ownership conflicts |
-| `ServerSideDiff=true` | Argo CD compares against a **dry-run** of the API server instead of raw text, so defaults added to CRDs and to list items do not show as drift. Used on `gateway-api`, `traefik-gateway`, `cert-manager-config` and `argocd-ui` |
+| `ServerSideDiff=true` | Argo CD compares against a **dry-run** of the API server instead of raw text, so defaults added to CRDs and to list items do not show as drift. Used on `gateway-api`, `cert-manager-config` and `argocd-ui` |
 | `IncludeMutationWebhook=true` | Also includes cert-manager's mutating webhook in that dry-run |
 
 > [!TIP]
