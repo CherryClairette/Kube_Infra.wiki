@@ -164,6 +164,7 @@ flowchart TD
 - **Control Plane :** The Control Plane is the brain of Kubernetes.
 - **Worker Node :** A Worker Node is where your applications normally run.
 - **kubelet :** A Kubernetes program, running on every Node to make sure the Pods assigned to this Node actually run.
+- **kube-apiserver :** Everything communicates through it. It receives requests (`kubectl`, controllers, kubelets), checks them, and stores the objects in etcd, the cluster's database.
 - **Resource :** A **type** of thing the API knows about (ex: `Deployment`, `Service`, `Gateway`). Also called a *kind*. A **CRD** (CustomResourceDefinition) adds a new resource type.
 - **Object :** One **instance** of a resource, stored in the cluster (ex: the Deployment named `traefik`). You describe the desired state in its `spec`; Kubernetes reports the actual state in its `status`.
 - **Webhook :** An HTTP call the API server makes to another program before saving an object. A *mutating* webhook can modify the object (ex: add defaults); a *validating* webhook can only accept or reject it.
