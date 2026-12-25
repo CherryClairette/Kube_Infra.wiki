@@ -1,120 +1,80 @@
-<html>
-<body>
-<!--StartFragment--><html><head></head><body><h1>Introduction</h1>
-<p>This page continues the <a href="https://claude.ai/chat/initial">ArgoCD - Initial Setup</a>. That page explains how Argo CD is bootstrapped: purpose, repository structure, the <code>root-app</code>, private repository access, Kustomize environments, key rotation and the first verification. This page starts where it stops and documents <strong>what Argo CD deploys once it is running</strong>, and how.</p>
-<h1>Table of contents</h1>
-<ol>
-<li><a href="https://claude.ai/chat/2f014fc4-91d9-47d0-8d8a-b8d1ed9282cf#what-this-document-covers">What this document covers</a></li>
-<li><a href="https://claude.ai/chat/2f014fc4-91d9-47d0-8d8a-b8d1ed9282cf#repository-layout-and-applications">Repository layout and applications</a></li>
-<li><a href="https://claude.ai/chat/2f014fc4-91d9-47d0-8d8a-b8d1ed9282cf#how-traffic-reaches-the-cluster">How traffic reaches the cluster</a></li>
-<li><a href="https://claude.ai/chat/2f014fc4-91d9-47d0-8d8a-b8d1ed9282cf#platform-setup">Platform Setup</a></li>
-<li><a href="https://claude.ai/chat/2f014fc4-91d9-47d0-8d8a-b8d1ed9282cf#from-the-test-app-to-the-real-application-helm">From the test app to the real application (Helm)</a></li>
-<li><a href="https://claude.ai/chat/2f014fc4-91d9-47d0-8d8a-b8d1ed9282cf#troubleshooting">Troubleshooting</a></li>
-<li><a href="https://claude.ai/chat/2f014fc4-91d9-47d0-8d8a-b8d1ed9282cf#future-improvements">Future improvements</a></li>
-</ol>
-<hr>
-<h1>What this document covers</h1>
-<p>Once the <code>root-app</code> is applied (see <a href="https://github.com/CherryClairette/Kube_Infra/wiki/ArgoCD-%E2%80%90-Initial-Setup">ArgoCD - Initial Setup</a>), <strong>Argo CD deploys everything else from Git</strong>. This page documents the resulting platform, and how it has been configured step by step.</p>
-
-Step | What | Argo CD application(s) | Defined in
--- | -- | -- | --
-1 | Gateway API CRDs | gateway-api | argocd/components/gateway-api
-2 | Traefik ingress controller | traefik | argocd/components/networking/traefik/values-dev.yaml
-3 | HTTP test route with a test app (whoami) - TEMPORARY | argocd-test-dev and traefik-gateway (the shared Gateway) | argocd/components/test, argocd/components/networking/gateway
-4 | cert-manager and a Let's Encrypt staging issuer | cert-manager-crds, cert-manager, cert-manager-config | argocd/components/cert-manager*
-5 | HTTPS: certificates, ReferenceGrant, HTTP to HTTPS redirect | cert-manager-config, argocd-test-dev | argocd/components/cert-manager, .../test
-6 | Argo CD web UI through a HTTPRoute | argocd-ui | argocd/components/argocd-ui
-7 | Sealed Secrets controller | sealed-secrets | argocd/components/sealed-secrets
-8 | Harbor private container registry | harbor-config, harbor (plus the Gateway listeners and the certificate it needs) | argocd/components/registry
-
-</body></html><!--EndFragment-->
-</body>
-</html>[initial]: https://github.com/CherryClairette/Kube_Infra/wiki/ArgoCD-%E2%80%90-Initial-Setup
+[initial]: https://github.com/CherryClairette/Kube_Infra/wiki/ArgoCD-%E2%80%90-Initial-Setup
 
 [provisioning]: https://github.com/CherryClairette/Kube_Infra/wiki/Kubernetes-Cluster-Setup-on-AWS
 
 # Introduction
 
-This page continues the [[ArgoCD - Initial Setup](https://claude.ai/chat/initial)](initial). That page explains how Argo CD is bootstrapped: purpose, repository structure, the `root-app`, private repository access, Kustomize environments, key rotation and the first verification. This page starts where it stops and documents **what Argo CD deploys once it is running**, and how.
+This page continues the [ArgoCD - Initial Setup][initial]. That page explains how Argo CD is bootstrapped: purpose, repository structure, the `root-app`, private repository access, Kustomize environments, key rotation and the first verification. This page starts where it stops and documents **what Argo CD deploys once it is running**, and how.
 
 # Table of contents
 
-1. [[What this document covers](https://claude.ai/chat/2f014fc4-91d9-47d0-8d8a-b8d1ed9282cf#what-this-document-covers)](#what-this-document-covers)
-2. [[Repository layout and applications](https://claude.ai/chat/2f014fc4-91d9-47d0-8d8a-b8d1ed9282cf#repository-layout-and-applications)](#repository-layout-and-applications)
-3. [[How traffic reaches the cluster](https://claude.ai/chat/2f014fc4-91d9-47d0-8d8a-b8d1ed9282cf#how-traffic-reaches-the-cluster)](#how-traffic-reaches-the-cluster)
-4. [[Platform Setup](https://claude.ai/chat/2f014fc4-91d9-47d0-8d8a-b8d1ed9282cf#platform-setup)](#platform-setup)
-5. [[From the test app to the real application (Helm)](https://claude.ai/chat/2f014fc4-91d9-47d0-8d8a-b8d1ed9282cf#from-the-test-app-to-the-real-application-helm)](#from-the-test-app-to-the-real-application-helm)
-6. [[Troubleshooting](https://claude.ai/chat/2f014fc4-91d9-47d0-8d8a-b8d1ed9282cf#troubleshooting)](#troubleshooting)
-7. [[Future improvements](https://claude.ai/chat/2f014fc4-91d9-47d0-8d8a-b8d1ed9282cf#future-improvements)](#future-improvements)
+1. [What this document covers](#what-this-document-covers)
+2. [Repository layout and applications](#repository-layout-and-applications)
+3. [How traffic reaches the cluster](#how-traffic-reaches-the-cluster)
+4. [Platform Setup](#platform-setup)
+5. [Pod admission policy](#pod-admission-policy)
+6. [From the test app to the real application (Helm)](#from-the-test-app-to-the-real-application-helm)
+7. [Troubleshooting](#troubleshooting)
+8. [Future improvements](#future-improvements)
 
 ---
 
 # What this document covers
 
-Once the `root-app` is applied (see [[ArgoCD - Initial Setup](https://github.com/CherryClairette/Kube_Infra/wiki/ArgoCD-%E2%80%90-Initial-Setup)](https://github.com/CherryClairette/Kube_Infra/wiki/ArgoCD-%E2%80%90-Initial-Setup)), **Argo CD deploys everything else from Git**. This page documents the resulting platform, and how it has been configured step by step.
+Once the `root-app` is applied (see [Argo CD Initial Setup][initial]), **Argo CD deploys everything else from Git**. This page documents the resulting platform, and how it has been configured step by step.
 
-| Step | What | Argo CD application(s) | Defined in | 
+| Step | What | Argo CD application(s) | Defined in |
 |---|---|---|---|
-| 1 | Gateway API CRDs | `gateway-api` | `argocd/components/gateway-api` | 
-| 2 | Traefik ingress controller | `traefik` | `argocd/components/networking/traefik/values-dev.yaml` | 
+| 1 | Gateway API CRDs | `gateway-api` | `argocd/components/gateway-api` |
+| 2 | Traefik ingress controller | `traefik` | `argocd/components/networking/traefik/values-dev.yaml` |
 | 3 | HTTP test route with a test app (`whoami`) - _TEMPORARY_ | `argocd-test-dev` and `traefik-gateway` (the shared `Gateway`) | `argocd/components/test`, `argocd/components/networking/gateway` |
-| 4 | cert-manager and a Let's Encrypt **staging** issuer | `cert-manager-crds`, `cert-manager`, `cert-manager-config` | `argocd/components/cert-manager*` | 
-| 5 | HTTPS: certificates, `ReferenceGrant`, HTTP to HTTPS redirect | `cert-manager-config`, `argocd-test-dev` | `argocd/components/cert-manager`, `.../test` | 
-| 6 | Argo CD web UI through a `HTTPRoute` | `argocd-ui` | `argocd/components/argocd-ui` | 
-| 7 | Sealed Secrets controller | `sealed-secrets` | `argocd/components/sealed-secrets` | 
-| 8 | Harbor private container registry | `harbor-config`, `harbor` (plus the Gateway listeners and the certificate it needs) | `argocd/components/registry` | 
+| 4 | cert-manager and a Let's Encrypt **staging** issuer | `cert-manager-crds`, `cert-manager`, `cert-manager-config` | `argocd/components/cert-manager*` |
+| 5 | HTTPS: certificates, `ReferenceGrant`, HTTP to HTTPS redirect | `cert-manager-config`, `argocd-test-dev` | `argocd/components/cert-manager`, `.../test` |
+| 6 | Argo CD web UI through a `HTTPRoute` | `argocd-ui` | `argocd/components/argocd-ui` |
+| 7 | Sealed Secrets controller | `sealed-secrets` | `argocd/components/sealed-secrets` |
+| 8 | Harbor private container registry | `harbor-config`, `harbor` (plus the Gateway listeners and the certificate it needs) | `argocd/components/registry` |
+| 9 | Pod admission policy | `admission-policy` | `argocd/components/admission-policy` |
 
 
 ---
 
 # Repository layout and applications
 
-The README describes the base structure (`bootstrap/`, `apps/`, `components/`, `overlays/`) for ArgoCD. 
+The README describes the base structure (`bootstrap/`, `apps/`, `components/`, `overlays/`) for ArgoCD.
 
 ## Repository layout for ArgoCD
 
 Below, a representation of the ArgoCD part of the repository.
 
-```
+```text
 argocd/
-│── bootstrap/root-app.yaml      # the only object applied by hand (once)
-│── apps/                        # one Argo CD Application per component
-│   ├── gateway-api.yaml
-│   ├── traefik.yaml
-│   ├── gateway.yaml             # the application is named traefik-gateway
-│   ├── cert-manager*.yaml
-│   ├── argocd-ui.yaml
-│   ├── sealed-secrets.yaml
-│   ├── harbor-config.yaml
-│   ├── harbor.yaml
-│   ├── identity.yaml
-│   ├── observability.yaml
-│   ├── logging.yaml
-│   ├── dashboard.yaml
-│   ├── security.yaml
-│   ├── storage.yaml
-│   └── test/dev-test.yaml       # temporary test application
-└── components/                  # what each application deploys
-    ├── networking/              # Traefik values and the shared Gateway
-    │   ├── traefik/values-{dev,prod}.yaml
-    │   └── gateway/{base,overlays/{dev,prod}}/
-    ├── registry/                # Harbor values and its own configuration
-    │   ├── harbor/values-dev.yaml
-    │   └── harbor-config/{base,overlays/dev}/
-    └── <component>/{base,overlays/{dev,prod}}/
+|-- bootstrap/root-app.yaml          # applied by hand once
+|-- apps/                             # Argo CD Applications
+|   |-- admission-policy.yaml
+|   |-- gateway-api.yaml
+|   |-- traefik.yaml
+|   |-- keycloak.yaml
+|   |-- harbor.yaml
+|   `-- test/dev-test.yaml
+`-- components/                       # resources reconciled by each application
+    |-- admission-policy/base/
+    |-- networking/                   # Traefik values and shared Gateway
+    |-- keycloak/base/
+    |-- registry/                     # Harbor values and configuration
+    `-- test/{base,overlays/{dev,prod}}/
 ```
 
 ## Application tree (app-of-apps)
 
 ```mermaid
 flowchart TB
-    dev["git push<br/>(feature branch)"] --> git[("GitHub: Kube_Infra<br/>branch dev (main in prod)")]
-    boot["Bootstrap<br/>(once, see README)"] -- "kubectl apply" --> root
-    git -- "pulled over SSH<br/>(deploy key)" --> rs["argocd-repo-server"]
+    dev["git push / (feature branch)"] --> git[("GitHub: Kube_Infra / branch dev (main in prod)")]
+    boot["Bootstrap / (once, see README)"] -- "kubectl apply" --> root
+    git -- "pulled over SSH / (deploy key)" --> rs["argocd-repo-server"]
     rs --> root
 
     subgraph argocd["Namespace argocd"]
-        root["root-app<br/>path argocd/apps (recurse)"]
+        root["root-app / path argocd/apps (recurse)"]
         root --> c1["gateway-api"]
         root --> c2["cert-manager-crds"]
         root --> c3["traefik"]
@@ -126,7 +86,8 @@ flowchart TB
         root --> c6d["harbor"]
         root --> c7["argocd-ui"]
         root --> c8["argocd-test-dev"]
-        root --> c9["etc."]
+        root --> c9["admission-policy"]
+        root --> c10["etc."]
     end
 ```
 
@@ -143,6 +104,7 @@ flowchart TB
 |---|---|---|---|
 | `gateway-api` | -10 | Kustomize, remote `standard-install.yaml` v1.7.0 | `argocd` (CRDs are cluster-wide) |
 | `cert-manager-crds` | 0 | Kustomize, remote `cert-manager.crds.yaml` v1.21.3 | `cert-manager` |
+| `admission-policy` | 5 | Kustomize, `argocd/components/admission-policy/base` | Cluster-scoped policy and binding |
 | `traefik` | 10 | Helm chart `traefik` 42.3.2 + values from Git | `traefik` |
 | `cert-manager` | 10 | Helm chart `cert-manager` v1.21.3, inline values | `cert-manager` |
 | `sealed-secrets` | 10 | Kustomize, remote `controller.yaml` v0.27.3 | `kube-system` |
@@ -161,6 +123,7 @@ Waves apply **in ascending order**, so each layer is created after the previous 
 ```
 -10  gateway-api:                                 the Gateway API CRDs must exist first
   0  cert-manager-crds:                           cert-manager's CRDs
+  5  admission-policy:                             installs the pod policy and binding
  10  traefik, cert-manager and sealed-secrets:    the controllers*
  20  cert-manager-config:                         the issuer* needs cert-manager
                                                   (and its webhook*) running
@@ -201,7 +164,7 @@ Waves are used at two levels: between applications (the annotation on the `Appli
 | `ignoreDifferences` with `RespectIgnoreDifferences=true` | Ignores chosen fields when comparing, and does not overwrite them when syncing. Used on `harbor` for secrets that the chart generates randomly at every render |
 
 > [!TIP]
-> Without `ServerSideDiff`, applications that contain CRDs or defaulted fields (Gateway API, the Gateway's listeners, cert-manager issuers) can stay `OutOfSync` forever even though nothing is wrong. See [[troubleshooting](https://claude.ai/chat/2f014fc4-91d9-47d0-8d8a-b8d1ed9282cf#troubleshooting)](#troubleshooting).
+> Without `ServerSideDiff`, applications that contain CRDs or defaulted fields (Gateway API, the Gateway's listeners, cert-manager issuers) can stay `OutOfSync` forever even though nothing is wrong. See [troubleshooting](#troubleshooting).
 
 ## Daily workflow
 
@@ -210,7 +173,7 @@ Waves are used at two levels: between applications (the annotation on the `Appli
 3. After the merge, Argo CD detects the commit (polling every few minutes) and syncs.
 4. Check the result: `kubectl -n argocd get applications` (want `Synced` and `Healthy`).
 
-<img width="200" height="150" alt="Argo CD application list: all Synced and Healthy" src="https://github.com/user-attachments/assets/7109d3af-da97-4522-9fde-5b817b4749e4" />
+![Argo CD application list: all Synced and Healthy](https://github.com/user-attachments/assets/7109d3af-da97-4522-9fde-5b817b4749e4)
 
 Other read-only checks without a login or a port-forward, directly on `kube-1` include:
 
@@ -251,7 +214,7 @@ sequenceDiagram
 
 When curling the control-plane's public IP, we should reach Traefik's default 404 page:
 
-<img width="250" height="100" alt="curl -ik https://13.135.22.141 returning Traefik's 404 page" src="https://github.com/user-attachments/assets/1e5f67f8-1c08-4efd-a1f1-34527fd8441f" />
+![curl -ik https://13.135.22.141 returning Traefik's 404 page](https://github.com/user-attachments/assets/1e5f67f8-1c08-4efd-a1f1-34527fd8441f)
 
 ---
 
@@ -275,19 +238,19 @@ When curling the control-plane's public IP, we should reach Traefik's default 40
 
 ```mermaid
 flowchart TB
-    gc["GatewayClass traefik<br/>which controller"] --> gw["Gateway dev-traefik-gateway<br/>entry point, 2 listeners per hostname"]
+    gc["GatewayClass traefik / which controller"] --> gw["Gateway dev-traefik-gateway / entry point, 2 listeners per hostname"]
 
     subgraph tls["namespace traefik-tls"]
-        cert["Certificates<br/>whoami-staging, argocd-staging, harbor"] --> sec["Secrets<br/>whoami-staging-tls, argocd-staging-tls, harbor-tls"]
-        rg["ReferenceGrant<br/>allow-traefik-gateway-tls"]
+        cert["Certificates / whoami-staging, argocd-staging, harbor"] --> sec["Secrets / whoami-staging-tls, argocd-staging-tls, harbor-tls"]
+        rg["ReferenceGrant / allow-traefik-gateway-tls"]
     end
     gw -. "certificateRefs" .-> sec
     rg -. "allows access to" .-> sec
 
-    r1["HTTPRoute whoami<br/>host app..."] -- "parentRef websecure" --> gw
-    r2["HTTPRoute argocd-https<br/>host argocd..."] -- "parentRef websecure-argocd" --> gw
-    r4["HTTPRoute harbor-https<br/>host harbor..."] -- "parentRef websecure-harbor" --> gw
-    r3["Redirect HTTPRoutes<br/>port 80 to HTTPS"] -- "parentRef web, web-argocd, web-harbor" --> gw
+    r1["HTTPRoute whoami / host app..."] -- "parentRef websecure" --> gw
+    r2["HTTPRoute argocd-https / host argocd..."] -- "parentRef websecure-argocd" --> gw
+    r4["HTTPRoute harbor-https / host harbor..."] -- "parentRef websecure-harbor" --> gw
+    r3["Redirect HTTPRoutes / port 80 to HTTPS"] -- "parentRef web, web-argocd, web-harbor" --> gw
     r1 --> s1["Service whoami"]
     r2 --> s2["Service argocd-server"]
     r4 --> s3["Service harbor"]
@@ -318,7 +281,7 @@ kubectl get gatewayclass
 kubectl get gateway -A
 ```
 
-<img width="500" height="60" alt="Gateway API CRDs and the traefik GatewayClass accepted" src="https://github.com/user-attachments/assets/9864d78a-a7f8-499b-812b-db60228c6582" />
+![Gateway API CRDs and the traefik GatewayClass accepted](https://github.com/user-attachments/assets/9864d78a-a7f8-499b-812b-db60228c6582)
 
 
 ## Step 2: Traefik
@@ -343,12 +306,12 @@ kubectl -n traefik get pods,svc -o wide
 kubectl -n traefik get svc traefik          # PORT(S) 80:30080/TCP,443:30443/TCP
 ```
 
-<img width="800" height="60" alt="Traefik pod running and the NodePort service" src="https://github.com/user-attachments/assets/9fe04c29-ee7e-41e9-942e-098767102cd5" />
+![Traefik pod running and the NodePort service](https://github.com/user-attachments/assets/9fe04c29-ee7e-41e9-942e-098767102cd5)
 
 ## Step 3: test application and HTTP route
 
 > [!NOTE]
-> This step exists to prove that the whole chain works: Git → Argo CD → Gateway API → Traefik → pod. **It is temporary.** It will be replaced by the real application ([[From the test app to the real application helm](https://claude.ai/chat/2f014fc4-91d9-47d0-8d8a-b8d1ed9282cf#from-the-test-app-to-the-real-application-helm)](#from-the-test-app-to-the-real-application-helm)).
+> This step exists to prove that the whole chain works: Git → Argo CD → Gateway API → Traefik → pod. **It is temporary.** It will be replaced by the real application ([From the test app to the real application helm](#from-the-test-app-to-the-real-application-helm)).
 
 The test application is `traefik/whoami`, a tiny server that echoes request details. It lives in `argocd/components/test` and contains a `Deployment` and `Service` (`whoami`), a `ConfigMap` and the two routes. The shared `Gateway` it attaches to is **not** part of it: it belongs to the `traefik-gateway` application (`argocd/components/networking/gateway`, wave 30). The test's dev overlay adds the prefix `dev-` to all names, and `dev-route-patch.yaml` points the routes at the Gateway `dev-traefik-gateway` in the `traefik` namespace. A Kustomize `nameReference` config keeps the `Service` name used by the routes in sync with the renamed Service.
 
@@ -359,7 +322,7 @@ curl -ik https://app.13.135.22.141.sslip.io      # whoami output once the certif
 curl -i  http://app.13.135.22.141.sslip.io       # 301 to HTTPS
 ```
 
-<img width="1000" height="300" alt="whoami response in the browser or curl" src="https://github.com/user-attachments/assets/8beff9b9-3ec0-4c2b-9222-048d9624043a" />
+![whoami response in the browser or curl](https://github.com/user-attachments/assets/8beff9b9-3ec0-4c2b-9222-048d9624043a)
 
 ## Step 4: cert-manager and the Let's Encrypt staging issuer
 
@@ -405,7 +368,7 @@ kubectl get clusterissuer                     # letsencrypt-staging READY=True
 kubectl get certificate,order,challenge -A    # Certificates READY=True, no pending challenge
 ```
 
-<img width="600" height="100" alt="ClusterIssuer ready and certificates issued" src="https://github.com/user-attachments/assets/a59170d9-8f05-4fec-b409-7a455ae2b691" />
+![ClusterIssuer ready and certificates issued](https://github.com/user-attachments/assets/a59170d9-8f05-4fec-b409-7a455ae2b691)
 
 ## Step 5: HTTPS (certificates, ReferenceGrant, redirect)
 
@@ -432,7 +395,7 @@ kubectl -n traefik-tls get certificate,secret
 curl -ikL http://app.13.135.22.141.sslip.io      # 301, then the app over HTTPS
 ```
 
-<img width="700" height="500" alt="Browser showing the staging certificate warning and the padlock details" src="https://github.com/user-attachments/assets/645680de-8e7f-4c8b-a1a5-5009367abe31" />
+![Browser showing the staging certificate warning and the padlock details](https://github.com/user-attachments/assets/645680de-8e7f-4c8b-a1a5-5009367abe31)
 
 ## Step 6: Argo CD web UI
 
@@ -447,14 +410,14 @@ The UI is exposed through the same Gateway at `https://argocd.13.135.22.141.ssli
 | `HTTPRoute argocd-http-redirect` | `301` to HTTPS, on listener `web-argocd` |
 
 > [!NOTE]
-> To understand how ArgoCD itself was installed, go to [[Cluster provisioning with Ansible](https://claude.ai/chat/provisioning)](provisioning) and [[ArgoCD - Initial Setup](https://claude.ai/chat/initial)](initial).
+> To understand how ArgoCD itself was installed, go to [Cluster provisioning with Ansible][provisioning] and [ArgoCD - Initial Setup][initial].
 
 At the moment, logging into ArgoCD is only possible through the `admin` user.
 
 > [!IMPORTANT]
 > We will soon implement **OIDC authentication on every tool, Argo CD and Harbor included**. The local `admin` account is a temporary bootstrap method, to be replaced by dex and Keycloak (steps aren't described here yet).
 
-<img width="1200" height="700" alt="Argo CD UI: application graph of root-app" src="https://github.com/user-attachments/assets/fb33adb8-8bc9-460d-b05e-3551b0979e09" />
+![Argo CD UI: application graph of root-app](https://github.com/user-attachments/assets/fb33adb8-8bc9-460d-b05e-3551b0979e09)
 
 ## Step 7: Sealed Secrets
 
@@ -462,11 +425,11 @@ Kubernetes `Secret`s are only base64-encoded, so they cannot be committed. **Sea
 
 ```mermaid
 flowchart LR
-    dev["Developer<br/>kubeseal"] -- "encrypt with the<br/>controller PUBLIC key" --> ss["SealedSecret<br/>safe to commit"]
+    dev["Developer / kubeseal"] -- "encrypt with the / controller PUBLIC key" --> ss["SealedSecret / safe to commit"]
     ss --> git[("Git")]
     git --> argo["Argo CD"]
-    argo --> ctrl["sealed-secrets-controller<br/>holds the PRIVATE key"]
-    ctrl -- "decrypts" --> sec["Secret<br/>in the cluster only"]
+    argo --> ctrl["sealed-secrets-controller / holds the PRIVATE key"]
+    ctrl -- "decrypts" --> sec["Secret / in the cluster only"]
 ```
 
 - The **controller** (namespace `kube-system`, `v0.27.3`, with CPU and memory limits) generates a key pair. Only it can decrypt.
@@ -569,6 +532,29 @@ kubectl get certificate -n traefik-tls harbor # READY=True
 
 Then open `https://harbor.13.135.22.141.sslip.io`.
 
+## Pod admission policy
+
+The cluster-scoped `ValidatingAdmissionPolicy` and its binding are managed by the Argo CD `admission-policy` application. The policy is available in Kubernetes 1.30 and later. It evaluates Pod creation and updates in namespaces labeled `policy.kube-infra/enforce: "true"`, and denies non-compliant Pods with a direct validation message.
+
+The policy requires:
+
+- A non-empty `app.kubernetes.io/name` Pod label.
+- CPU and memory requests and limits on every regular container and init container.
+
+Namespaces opt in by carrying the enforcement label. Keycloak and Harbor declare it on their Namespace resources; the Traefik and `argocd-test-dev` Argo CD applications apply it through `managedNamespaceMetadata`. This keeps the policy scoped to application namespaces rather than control-plane namespaces.
+
+Workloads in the enforced namespaces are configured with the required label and resource settings. Keycloak, PostgreSQL, Harbor components, Traefik, and the test application include CPU and memory requests and limits. The production Traefik values run two replicas and use preferred pod anti-affinity across nodes.
+
+After Argo CD syncs the policy, the fixtures can be checked without creating Pods:
+
+```bash
+# Expected to be denied with messages about the missing label and resources.
+kubectl apply --dry-run=server -n keycloak -f tests/admission-policy/non-compliant-pod.yaml
+
+# Expected to be accepted.
+kubectl apply --dry-run=server -n keycloak -f tests/admission-policy/compliant-pod.yaml
+```
+
 ---
 
 # From the test app to the real application (Helm)
@@ -617,10 +603,10 @@ These are the problems we actually met, with the fix.
 | 1 | **Sealed Secrets key is not backed up or restored** | A rebuild makes all committed `SealedSecret`s undecryptable | Export the key, store it encrypted outside Git, and restore it before the controller starts |
 | 2 | **All Applications track the branch `dev` (`main` when in prod later)** | If the branch is deleted after merging, `root-app` and every app break | Switch `targetRevision` to `main` before the final delivery |
 | 3 | **All Applications use `project: default`** | No restriction on repositories, namespaces or kinds | Create an `infra` `AppProject` |
-| 4 | **Argo CD workloads have no resource limits** (upstream manifest) | The planned admission policy that enforces limits would reject them | Patch them, or exclude the `argocd` namespace from the policy |
+| 4 | **The `argocd` namespace is not opted into Pod admission enforcement** | Upstream Argo CD workloads are managed separately from the application namespaces | Add resource settings and opt the namespace in after verifying all Argo CD Pods comply |
 | 5 | **Certificates are from the staging issuer** (except Harbor, which uses production) | Browsers show a warning. The defense needs to demonstrate HTTPS | Switch to the production issuer once the Gateway is final |
 | 6 | **Hostnames and the public IP are hard-coded** in many manifests | A change of IP means editing many files | Use Kustomize `replacements` or a single variable |
-| 7 | Single replica of Traefik, cert-manager, Cilium operator, Argo CD | Acceptable for dev. The brief requires redundancy for the **application** | Application replicas on different nodes ([[From the test app to the real application (Helm)](https://claude.ai/chat/2f014fc4-91d9-47d0-8d8a-b8d1ed9282cf#from-the-test-app-to-the-real-application-helm)](#from-the-test-app-to-the-real-application-helm)) |
+| 7 | Single replica of Traefik, cert-manager, Cilium operator, Argo CD | Acceptable for dev. The brief requires redundancy for the **application** | Application replicas on different nodes ([From the test app to the real application (Helm)](#from-the-test-app-to-the-real-application-helm)) |
 | 8 | Sealed Secrets `v0.27.3` | Older release | Check for a newer release when convenient |
 | 9 | No network policies | Optional hardening (bonus in the brief) | Cilium supports them |
 | 10 | **The shared `Gateway` is named with the `dev-` prefix and still has a test label** | A shared singleton named per environment forces every route and the issuer to know `dev-traefik-gateway`. The `Gateway` also carries `part-of: gateway-api-test` | Drop the prefix from the Gateway overlay (rename the references in the routes and issuer in the same commit) and set `part-of: platform` |
